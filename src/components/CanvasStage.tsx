@@ -382,23 +382,77 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
 
   // Exact pixel dimensions fitted inside containerRef preserving aspect ratio
   let fittedStyle: React.CSSProperties | undefined;
+  let fittedWidth = 0;
+  let fittedHeight = 0;
   if (canvasSize.width > 0 && canvasSize.height > 0 && stageBox.width > 0 && stageBox.height > 0) {
     const imgAspect = canvasSize.width / canvasSize.height;
     const boxAspect = stageBox.width / stageBox.height;
     if (imgAspect > boxAspect) {
-      fittedStyle = {
-        width: `${stageBox.width}px`,
-        height: `${stageBox.width / imgAspect}px`,
-      };
+      fittedWidth = stageBox.width;
+      fittedHeight = stageBox.width / imgAspect;
     } else {
-      fittedStyle = {
-        width: `${stageBox.height * imgAspect}px`,
-        height: `${stageBox.height}px`,
-      };
+      fittedWidth = stageBox.height * imgAspect;
+      fittedHeight = stageBox.height;
     }
+    fittedStyle = {
+      width: `${fittedWidth}px`,
+      height: `${fittedHeight}px`,
+    };
   } else if (canvasSize.width > 0 && canvasSize.height > 0) {
     fittedStyle = { aspectRatio: `${canvasSize.width} / ${canvasSize.height}` };
   }
+
+  // Keep overlay controls tucked inside the photo itself unless the image is extremely tiny/cropped to a thin strip
+  const controlsInsideFrame =
+    fittedWidth === 0 || (fittedWidth >= 176 && fittedHeight >= 92);
+
+  const stageControls =
+    sourceImage && !isCropView ? (
+      <>
+        {/* Clear Open / Gallery button tucked at bottom-left */}
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickOpenUpload();
+          }}
+          aria-label="Odpri fotografijo iz galerije"
+          title="Odpri fotografijo iz galerije"
+          className="absolute bottom-2.5 left-2.5 sm:bottom-3.5 sm:left-3.5 z-30 flex h-9 sm:h-10 items-center gap-1.5 rounded-full border border-zinc-300/80 bg-white/88 px-3 sm:px-3.5 text-xs font-medium text-zinc-800 shadow-md backdrop-blur-md hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A] transition-all duration-150"
+        >
+          <ImagePlus className="h-[15px] w-[15px] sm:h-[16px] sm:w-[16px] text-[#E8722B]" strokeWidth={1.9} />
+          <span>Odpri</span>
+        </button>
+
+        {/* Compact icon-only Hold-to-Compare button tucked at bottom-right */}
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onHoldOriginalChange(true);
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            onHoldOriginalChange(false);
+          }}
+          onPointerCancel={() => onHoldOriginalChange(false)}
+          onPointerLeave={() => onHoldOriginalChange(false)}
+          aria-label="Drži za prikaz originala"
+          title="Drži za prikaz originala"
+          className={`absolute bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-30 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full shadow-md backdrop-blur-md transition-all duration-150 select-none touch-none ${
+            showOriginal
+              ? 'bg-[#E8722B] text-white scale-95 ring-2 ring-[#E8722B]/40'
+              : hasColorEdits
+                ? 'border border-zinc-300/80 bg-white/88 text-zinc-800 hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A]'
+                : 'border border-zinc-200/70 bg-white/65 text-zinc-400 dark:border-zinc-800/70 dark:bg-[#16161A]/65 dark:text-zinc-500'
+          }`}
+        >
+          <Columns2 className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" strokeWidth={1.9} />
+        </button>
+      </>
+    ) : null;
 
   return (
     <div
@@ -623,47 +677,14 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               </div>
             </div>
           )}
+
+          {/* Controls sit cleanly inside the photo corners */}
+          {controlsInsideFrame && stageControls}
         </div>
       )}
 
-      {/* Clear Open / Gallery button tucked at bottom-left of canvas */}
-      {sourceImage && !isCropView && (
-        <button
-          type="button"
-          onClick={onQuickOpenUpload}
-          aria-label="Odpri fotografijo iz galerije"
-          title="Odpri fotografijo iz galerije"
-          className="absolute bottom-3 left-3 sm:bottom-4 sm:left-5 z-30 flex h-10 items-center gap-1.5 rounded-full border border-zinc-300/80 bg-white/88 px-3.5 text-xs font-medium text-zinc-800 shadow-md backdrop-blur-md hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A] transition-all duration-150"
-        >
-          <ImagePlus className="h-[16px] w-[16px] text-[#E8722B]" strokeWidth={1.9} />
-          <span>Odpri</span>
-        </button>
-      )}
-
-      {/* Compact icon-only Hold-to-Compare button tucked at bottom-right of canvas */}
-      {sourceImage && !isCropView && (
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.preventDefault();
-            onHoldOriginalChange(true);
-          }}
-          onPointerUp={() => onHoldOriginalChange(false)}
-          onPointerCancel={() => onHoldOriginalChange(false)}
-          onPointerLeave={() => onHoldOriginalChange(false)}
-          aria-label="Drži za prikaz originala"
-          title="Drži za prikaz originala"
-          className={`absolute bottom-3 right-3 sm:bottom-4 sm:right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full shadow-md backdrop-blur-md transition-all duration-150 select-none touch-none ${
-            showOriginal
-              ? 'bg-[#E8722B] text-white scale-95 ring-2 ring-[#E8722B]/40'
-              : hasColorEdits
-                ? 'border border-zinc-300/80 bg-white/88 text-zinc-800 hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A]'
-                : 'border border-zinc-200/70 bg-white/65 text-zinc-400 dark:border-zinc-800/70 dark:bg-[#16161A]/65 dark:text-zinc-500'
-          }`}
-        >
-          <Columns2 className="h-[18px] w-[18px]" strokeWidth={1.9} />
-        </button>
-      )}
+      {/* Fallback outside the frame only for extremely tiny/thin cropped strips */}
+      {!controlsInsideFrame && stageControls}
 
       {/* Drag & drop overlay */}
       {isDragOver && (
