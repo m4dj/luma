@@ -123,7 +123,14 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isIOS,
+    isInIframe,
+    isInStandaloneHost,
+    install,
+  } = usePWAInstall();
 
   const openGallery = useCallback(() => {
     fileInputRef.current?.click();
@@ -892,6 +899,7 @@ export default function App() {
         isOpen={isInstallGuideOpen}
         isIOS={isIOS}
         isInIframe={isInIframe}
+        isInStandaloneHost={isInStandaloneHost}
         onClose={() => setIsInstallGuideOpen(false)}
       />
     </div>

@@ -3,10 +3,17 @@
   "name": "Luma by m4dj",
   "short_name": "Luma",
   "description": "Pregleden urejevalnik fotografij z modularnimi filtri, nastavitvijo jakosti, obrezovanjem, samodejno poravnavo in primerjavo prej/potem.",
-  "start_url": "./",
+  "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://m4dj.github.io/luma/manifest.webmanifest"
+    }
+  ],
   "background_color": "#1A1B1F",
   "theme_color": "#131316",
   "icons": [

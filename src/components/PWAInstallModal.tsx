@@ -5,6 +5,7 @@ interface PWAInstallModalProps {
   isOpen: boolean;
   isIOS: boolean;
   isInIframe?: boolean;
+  isInStandaloneHost?: boolean;
   onClose: () => void;
 }
 
@@ -12,6 +13,7 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isOpen,
   isIOS,
   isInIframe = false,
+  isInStandaloneHost = false,
   onClose,
 }) => {
   if (!isOpen) return null;
@@ -97,14 +99,14 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
             </>
           )}
 
-          {isInIframe && (
+          {(isInIframe || isInStandaloneHost) && (
             <a
               href={typeof window !== 'undefined' ? window.location.href : './'}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-1 flex h-10 w-full items-center justify-center rounded-xl bg-[#E8722B] text-xs font-semibold text-white hover:bg-[#D4611D] transition-colors"
             >
-              Odpri Luma v novem zavihku za namestitev
+              Odpri Luma v brskalniku za namestitev
             </a>
           )}
 
