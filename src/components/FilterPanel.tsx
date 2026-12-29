@@ -6,6 +6,7 @@ interface FilterPanelProps {
   filters: FilterPreset[];
   activeFilterId: string;
   filterIntensity: number;
+  defaultIntensity: number;
   thumbnails: Record<string, string>;
   onSelectFilter: (id: string) => void;
   onIntensityChange: (value: number) => void;
@@ -16,6 +17,7 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   filters,
   activeFilterId,
   filterIntensity,
+  defaultIntensity,
   thumbnails,
   onSelectFilter,
   onIntensityChange,
@@ -39,12 +41,12 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
                 <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
                   {filterIntensity}%
                 </span>
-                {filterIntensity !== 100 && (
+                {filterIntensity !== defaultIntensity && (
                   <button
                     type="button"
-                    onClick={() => onIntensityChange(100)}
+                    onClick={() => onIntensityChange(defaultIntensity)}
                     className="flex h-6 w-6 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-colors"
-                    title="Ponastavi jakost na 100%"
+                    title={`Ponastavi jakost na ${defaultIntensity}%`}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                   </button>

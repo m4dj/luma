@@ -123,11 +123,14 @@ export const GalleryPickerModal: React.FC<GalleryPickerModalProps> = ({
           {isPWAInstallable && (
             <button
               type="button"
-              onClick={onInstallPWA}
+              onClick={() => {
+                onInstallPWA();
+                onClose();
+              }}
               className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-colors"
             >
-              <Download className="h-4 w-4" />
-              Namesti aplikacijo na domači zaslon
+              <Download className="h-3.5 w-3.5 text-sky-600/85 dark:text-sky-400/80" strokeWidth={1.75} />
+              Namesti Luma na začetni zaslon
             </button>
           )}
         </div>

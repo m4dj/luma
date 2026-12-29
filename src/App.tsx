@@ -12,6 +12,7 @@ import {
   Redo2,
   RotateCcw,
   Sliders,
+  Smartphone,
   Sun,
   Undo2,
 } from 'lucide-react';
@@ -37,8 +38,10 @@ import {
   cloneFilterPresets,
 } from './data/defaultFilters';
 import {
+  loadStoredDefaultIntensity,
   loadStoredFilters,
   loadStoredTheme,
+  saveStoredDefaultIntensity,
   saveStoredFilters,
   saveStoredTheme,
 } from './utils/storage';
@@ -57,6 +60,7 @@ import { CropPanel } from './components/CropPanel';
 import { FilterManagerModal } from './components/FilterManagerModal';
 import { ExportModal } from './components/ExportModal';
 import { GalleryPickerModal } from './components/GalleryPickerModal';
+import { PWAInstallModal } from './components/PWAInstallModal';
 
 const MAX_HISTORY = 24;
 
@@ -91,6 +95,9 @@ function computeAspectCropRect(
 export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadStoredTheme());
   const [filters, setFilters] = useState<FilterPreset[]>(() => loadStoredFilters());
+  const [defaultFilterIntensity, setDefaultFilterIntensity] = useState<number>(() =>
+    loadStoredDefaultIntensity()
+  );
   const [activeTab, setActiveTab] = useState<ToolTab>('filters');
   const [showOriginal, setShowOriginal] = useState(false);
 
@@ -111,11 +118,23 @@ export default function App() {
   const [isManagerOpen, setIsManagerOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const { isInstallable, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
+  const handleInstallClick = useCallback(async () => {
+    if (isInstallable) {
+      const outcome = await install();
+      if (outcome === 'installed') {
+        showToast('Luma je nameščena.');
+      }
+      return;
+    }
+    setIsInstallGuideOpen(true);
+  }, [install, isInstallable]);
 
   // Apply light / dark theme class on root HTML element
   useEffect(() => {
@@ -132,6 +151,11 @@ export default function App() {
   useEffect(() => {
     saveStoredFilters(filters);
   }, [filters]);
+
+  // Persist default starting filter intensity
+  useEffect(() => {
+    saveStoredDefaultIntensity(defaultFilterIntensity);
+  }, [defaultFilterIntensity]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -305,7 +329,12 @@ export default function App() {
     setEditState((prev) => ({
       ...prev,
       filterId: id,
-      filterIntensity: id === 'original' ? 100 : prev.filterId === 'original' ? 85 : prev.filterIntensity,
+      filterIntensity:
+        id === 'original'
+          ? defaultFilterIntensity
+          : prev.filterId === 'original'
+            ? defaultFilterIntensity
+            : prev.filterIntensity,
     }));
     setShowOriginal(false);
   };
@@ -545,13 +574,26 @@ export default function App() {
           </button>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+          {/* Install as App icon (shown only while not installed) */}
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={handleInstallClick}
+              className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg bg-transparent text-sky-600/80 hover:bg-sky-500/8 hover:text-sky-600 dark:text-sky-400/75 dark:hover:bg-sky-400/10 dark:hover:text-sky-300 transition-colors"
+              title="Namesti aplikacijo Luma"
+              aria-label="Namesti aplikacijo"
+            >
+              <Smartphone className="h-[15px] w-[15px]" strokeWidth={1.65} />
+            </button>
+          )}
+
           {/* Undo / Redo */}
           <button
             type="button"
             disabled={past.length === 0}
             onClick={handleUndo}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+            className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
             title="Razveljavi (Ctrl+Z)"
             aria-label="Razveljavi"
           >
@@ -561,7 +603,7 @@ export default function App() {
             type="button"
             disabled={future.length === 0}
             onClick={handleRedo}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+            className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
             title="Uveljavi (Ctrl+Shift+Z)"
             aria-label="Uveljavi"
           >
@@ -572,7 +614,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            className="flex h-10 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className="flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
             title={theme === 'dark' ? 'Preklopi na svetli način' : 'Preklopi na temni način'}
             aria-label={theme === 'dark' ? 'Svetli način' : 'Temni način'}
           >
@@ -589,10 +631,12 @@ export default function App() {
             type="button"
             disabled={!sourceImage}
             onClick={() => setIsExportOpen(true)}
-            className="ml-0.5 flex h-10 items-center gap-1.5 rounded-xl bg-[#E8722B] px-3.5 text-xs font-semibold text-white hover:bg-[#D4611D] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            className="ml-0.5 flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-[#E8722B] sm:px-3.5 text-xs font-semibold text-white hover:bg-[#D4611D] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            aria-label="Shrani"
+            title="Shrani fotografijo"
           >
             <Download className="h-4 w-4" strokeWidth={2} />
-            <span>Shrani</span>
+            <span className="hidden sm:inline">Shrani</span>
           </button>
         </div>
       </header>
@@ -660,6 +704,7 @@ export default function App() {
                 filters={filters}
                 activeFilterId={editState.filterId}
                 filterIntensity={editState.filterIntensity}
+                defaultIntensity={defaultFilterIntensity}
                 thumbnails={thumbnails}
                 onSelectFilter={handleSelectFilter}
                 onIntensityChange={handleIntensityChange}
@@ -761,6 +806,13 @@ export default function App() {
         filters={filters}
         thumbnails={thumbnails}
         hasCurrentEdits={hasColorEdits}
+        defaultIntensity={defaultFilterIntensity}
+        onDefaultIntensityChange={(val) => {
+          setDefaultFilterIntensity(val);
+          if (editState.filterId === 'original') {
+            setEditState((prev) => ({ ...prev, filterIntensity: val }));
+          }
+        }}
         onClose={() => setIsManagerOpen(false)}
         onToggleEnabled={handleToggleFilterEnabled}
         onMoveFilter={handleMoveFilter}
@@ -785,11 +837,17 @@ export default function App() {
         isOpen={isGalleryOpen}
         samples={SAMPLE_PHOTOS}
         activeSampleUrl={imageInfo.src}
-        isPWAInstallable={isInstallable}
+        isPWAInstallable={!isInstalled}
         onClose={() => setIsGalleryOpen(false)}
         onPickFile={loadFile}
         onPickSample={loadSample}
-        onInstallPWA={install}
+        onInstallPWA={handleInstallClick}
+      />
+
+      <PWAInstallModal
+        isOpen={isInstallGuideOpen}
+        isIOS={isIOS}
+        onClose={() => setIsInstallGuideOpen(false)}
       />
     </div>
   );

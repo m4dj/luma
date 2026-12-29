@@ -3,6 +3,7 @@ import { FilterPreset, ThemeMode } from '../types/editor';
 
 const FILTERS_STORAGE_KEY = 'm4dj_photo_editor_filters_v1';
 const THEME_STORAGE_KEY = 'm4dj_photo_editor_theme_v1';
+const DEFAULT_INTENSITY_STORAGE_KEY = 'luma_default_filter_intensity_v1';
 
 export function loadStoredFilters(): FilterPreset[] {
   try {
@@ -86,6 +87,31 @@ export function loadStoredTheme(): ThemeMode {
 export function saveStoredTheme(theme: ThemeMode): void {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadStoredDefaultIntensity(): number {
+  try {
+    const raw = localStorage.getItem(DEFAULT_INTENSITY_STORAGE_KEY);
+    if (raw === null) return 50;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 10 && parsed <= 100) {
+      return Math.round(parsed);
+    }
+  } catch {
+    // Ignore
+  }
+  return 50;
+}
+
+export function saveStoredDefaultIntensity(value: number): void {
+  try {
+    localStorage.setItem(
+      DEFAULT_INTENSITY_STORAGE_KEY,
+      String(Math.max(10, Math.min(100, Math.round(value))))
+    );
   } catch {
     // Ignore
   }

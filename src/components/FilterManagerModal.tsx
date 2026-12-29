@@ -18,6 +18,8 @@ interface FilterManagerModalProps {
   filters: FilterPreset[];
   thumbnails: Record<string, string>;
   hasCurrentEdits: boolean;
+  defaultIntensity: number;
+  onDefaultIntensityChange: (value: number) => void;
   onClose: () => void;
   onToggleEnabled: (id: string) => void;
   onMoveFilter: (id: string, direction: 'up' | 'down') => void;
@@ -32,6 +34,8 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
   filters,
   thumbnails,
   hasCurrentEdits,
+  defaultIntensity,
+  onDefaultIntensityChange,
   onClose,
   onToggleEnabled,
   onMoveFilter,
@@ -241,8 +245,35 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
           })}
         </div>
 
-        {/* Save current adjustments as a new custom filter */}
+        {/* Default start intensity & save current adjustments as a new custom filter */}
         <div className="border-t border-zinc-200/80 bg-zinc-50/70 px-5 py-3.5 dark:border-zinc-800 dark:bg-zinc-900/50">
+          <div className="mb-3 flex flex-col gap-0.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                Začetna jakost ob odprtju filtra
+              </span>
+              <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
+                {defaultIntensity}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={defaultIntensity}
+              onChange={(e) => onDefaultIntensityChange(Number(e.target.value))}
+              className="studio-slider"
+              style={{
+                backgroundImage: `linear-gradient(to right, #E8722B 0%, #E8722B ${((defaultIntensity - 10) / 90) * 100}%, var(--slider-track) ${((defaultIntensity - 10) / 90) * 100}%, var(--slider-track) 100%)`,
+                backgroundSize: '100% 3px',
+                backgroundPosition: 'center',
+                backgroundRepeat: 'no-repeat',
+              }}
+              aria-label="Začetna jakost filtra"
+            />
+          </div>
+
           <form onSubmit={handleCreateCustom} className="flex items-center gap-2">
             <input
               type="text"

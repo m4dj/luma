@@ -38,7 +38,7 @@ export const DEFAULT_CROP: CropState = {
 
 export const DEFAULT_EDIT_STATE: EditState = {
   filterId: 'original',
-  filterIntensity: 100,
+  filterIntensity: 50,
   adjustments: { ...DEFAULT_ADJUSTMENTS },
   crop: {
     ...DEFAULT_CROP,
