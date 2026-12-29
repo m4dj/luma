@@ -530,7 +530,7 @@ export default function App() {
             title="Odpri drugo fotografijo"
           >
             <img
-              src="/pwa-192x192.png"
+              src="./pwa-192x192.png"
               alt="Luma"
               className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/15"
             />
