@@ -170,9 +170,45 @@ input[type="range"].studio-slider:active::-moz-range-thumb {
   transform-origin: center;
 }
 
+/* Subtle staggered glow cue on uncustomized per-filter intensity chips */
+@keyframes intensity-chip-hint-light {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(20, 20, 23, 0.06);
+  }
+  12% {
+    box-shadow: 0 0 0 1px rgba(232, 114, 43, 0.45), 0 0 8px rgba(232, 114, 43, 0.22);
+    color: #C2581A;
+  }
+  26% {
+    box-shadow: 0 0 0 1px rgba(20, 20, 23, 0.06);
+  }
+}
+
+@keyframes intensity-chip-hint-dark {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+  12% {
+    box-shadow: 0 0 0 1px rgba(232, 114, 43, 0.55), 0 0 9px rgba(232, 114, 43, 0.3);
+    color: #FDBA74;
+  }
+  26% {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+.intensity-chip-hint {
+  animation: intensity-chip-hint-light 6s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.dark .intensity-chip-hint {
+  animation-name: intensity-chip-hint-dark;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .luma-letter,
-  .install-arrow-pulse {
+  .install-arrow-pulse,
+  .intensity-chip-hint {
     animation: none;
     text-shadow: none;
   }

@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronDown,
   Eye,
   EyeOff,
   Pencil,
@@ -191,15 +192,26 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
                               prev === preset.id ? null : preset.id
                             )
                           }
-                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums transition-colors ${
+                          style={
+                            !hasCustomIntensity && !isIntensityOpen
+                              ? { animationDelay: `${index * 0.32}s` }
+                              : undefined
+                          }
+                          className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums transition-colors ${
                             hasCustomIntensity || isIntensityOpen
-                              ? 'bg-[#E8722B]/12 text-[#E8722B] font-semibold'
-                              : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+                              ? 'bg-[#E8722B]/12 text-[#E8722B] font-semibold ring-1 ring-[#E8722B]/25'
+                              : 'intensity-chip-hint bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
                           }`}
                           title="Nastavi začetno jakost samo za ta filter"
                           aria-label={`Začetna jakost za ${preset.name}: ${effectiveStart}%`}
                         >
-                          {effectiveStart}%
+                          <span>{effectiveStart}%</span>
+                          <ChevronDown
+                            className={`h-3 w-3 opacity-70 transition-transform duration-150 ${
+                              isIntensityOpen ? 'rotate-180' : ''
+                            }`}
+                            strokeWidth={2.2}
+                          />
                         </button>
                       </div>
                     </div>
