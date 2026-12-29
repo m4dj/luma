@@ -123,7 +123,7 @@ export default function App() {
 
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
 
   const handleInstallClick = useCallback(async () => {
     if (isInstallable) {
@@ -551,11 +551,11 @@ export default function App() {
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F5F5F7] text-[#141417] dark:bg-[#0D0D0F] dark:text-[#F4F4F5] transition-colors duration-200">
       {/* Compact single-row Top App Bar */}
       <header className="pt-safe flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/90 bg-white/95 px-3 sm:px-5 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#131316]/95">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center">
           <button
             type="button"
             onClick={() => setIsGalleryOpen(true)}
-            className="flex h-10 shrink-0 items-center gap-2.5 rounded-xl px-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors"
+            className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors"
             title="Odpri drugo fotografijo"
           >
             <img
@@ -563,11 +563,11 @@ export default function App() {
               alt="Luma"
               className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/15"
             />
-            <span className="flex items-baseline gap-1.5 whitespace-nowrap">
-              <span className="luma-wordmark text-[17px] font-bold tracking-tight leading-none">
+            <span className="flex flex-col items-start leading-none whitespace-nowrap">
+              <span className="luma-wordmark text-[16px] font-bold tracking-tight">
                 Luma
               </span>
-              <span className="text-[10px] font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
+              <span className="mt-0.5 text-[9.5px] font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
                 by m4dj
               </span>
             </span>
@@ -593,50 +593,50 @@ export default function App() {
             type="button"
             disabled={past.length === 0}
             onClick={handleUndo}
-            className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
             title="Razveljavi (Ctrl+Z)"
             aria-label="Razveljavi"
           >
-            <Undo2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            <Undo2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
           </button>
           <button
             type="button"
             disabled={future.length === 0}
             onClick={handleRedo}
-            className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
             title="Uveljavi (Ctrl+Shift+Z)"
             aria-label="Uveljavi"
           >
-            <Redo2 className="h-[18px] w-[18px]" strokeWidth={1.8} />
+            <Redo2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
           </button>
 
           {/* Theme toggle Svetlo / Temno */}
           <button
             type="button"
             onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            className="flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+            className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
             title={theme === 'dark' ? 'Preklopi na svetli način' : 'Preklopi na temni način'}
             aria-label={theme === 'dark' ? 'Svetli način' : 'Temni način'}
           >
             {theme === 'dark' ? (
-              <Sun className="h-[18px] w-[18px] text-amber-400" strokeWidth={1.8} />
+              <Sun className="h-[17px] w-[17px] text-amber-400" strokeWidth={1.8} />
             ) : (
-              <Moon className="h-[18px] w-[18px] text-zinc-700" strokeWidth={1.8} />
+              <Moon className="h-[17px] w-[17px] text-zinc-700" strokeWidth={1.8} />
             )}
             <span className="hidden md:inline">{theme === 'dark' ? 'Svetlo' : 'Temno'}</span>
           </button>
 
-          {/* Primary Save / Export CTA */}
+          {/* Primary Save / Export CTA — label always visible so it is never confused with install */}
           <button
             type="button"
             disabled={!sourceImage}
             onClick={() => setIsExportOpen(true)}
-            className="ml-0.5 flex h-9 w-9 sm:h-10 sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-[#E8722B] sm:px-3.5 text-xs font-semibold text-white hover:bg-[#D4611D] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
-            aria-label="Shrani"
-            title="Shrani fotografijo"
+            className="ml-1 flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-xl bg-[#E8722B] px-2.5 sm:px-3.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#D4611D] disabled:opacity-40 transition-colors whitespace-nowrap shrink-0"
+            aria-label="Shrani sliko"
+            title="Izvozi / shrani urejeno fotografijo"
           >
-            <Download className="h-4 w-4" strokeWidth={2} />
-            <span className="hidden sm:inline">Shrani</span>
+            <Download className="h-3.5 w-3.5 sm:h-4 sm:w-4" strokeWidth={2} />
+            <span>Shrani</span>
           </button>
         </div>
       </header>
@@ -847,6 +847,7 @@ export default function App() {
       <PWAInstallModal
         isOpen={isInstallGuideOpen}
         isIOS={isIOS}
+        isInIframe={isInIframe}
         onClose={() => setIsInstallGuideOpen(false)}
       />
     </div>

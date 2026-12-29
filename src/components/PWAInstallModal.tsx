@@ -4,12 +4,14 @@ import { MoreVertical, Share, X } from 'lucide-react';
 interface PWAInstallModalProps {
   isOpen: boolean;
   isIOS: boolean;
+  isInIframe?: boolean;
   onClose: () => void;
 }
 
 export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
   isOpen,
   isIOS,
+  isInIframe = false,
   onClose,
 }) => {
   if (!isOpen) return null;
@@ -95,10 +97,21 @@ export const PWAInstallModal: React.FC<PWAInstallModalProps> = ({
             </>
           )}
 
+          {isInIframe && (
+            <a
+              href={typeof window !== 'undefined' ? window.location.href : './'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 flex h-10 w-full items-center justify-center rounded-xl bg-[#E8722B] text-xs font-semibold text-white hover:bg-[#D4611D] transition-colors"
+            >
+              Odpri Luma v novem zavihku za namestitev
+            </a>
+          )}
+
           <button
             type="button"
             onClick={onClose}
-            className="mt-2 h-10 w-full rounded-xl bg-zinc-900 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-colors"
+            className="mt-1 h-10 w-full rounded-xl bg-zinc-900 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white transition-colors"
           >
             Razumem
           </button>
