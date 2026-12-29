@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
 import { Adjustments, CropState, FilterPreset } from '../types/editor';
 import { getOutputDimensions, renderExportCanvas } from '../utils/imageEngine';
@@ -24,6 +24,13 @@ const FORMAT_OPTIONS: { id: ExportFormat; label: string; ext: string }[] = [
   { id: 'image/webp', label: 'WEBP', ext: 'webp' },
 ];
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
+}
+
 export const ExportModal: React.FC<ExportModalProps> = ({
   isOpen,
   fileName,
@@ -36,14 +43,105 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   onClose,
 }) => {
   const [format, setFormat] = useState<ExportFormat>('image/jpeg');
-  const [quality, setQuality] = useState(100);
+  const [quality, setQuality] = useState(92);
   const [preserveExif, setPreserveExif] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
+  const [estimatedSize, setEstimatedSize] = useState<number | null>(null);
+  const [isMeasuring, setIsMeasuring] = useState(false);
+
+  const exportCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const readyBlobRef = useRef<{ key: string; blob: Blob } | null>(null);
 
   const dims = useMemo(() => {
     if (!sourceImage) return { width: 0, height: 0 };
     return getOutputDimensions(sourceImage.naturalWidth, sourceImage.naturalHeight, crop);
   }, [sourceImage, crop]);
+
+  // Release cached full-res canvas whenever modal closes or source/edits change
+  useEffect(() => {
+    if (!isOpen) {
+      exportCanvasRef.current = null;
+      readyBlobRef.current = null;
+      setEstimatedSize(null);
+      setIsMeasuring(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    exportCanvasRef.current = null;
+    readyBlobRef.current = null;
+  }, [sourceImage, activeFilter, filterIntensity, adjustments, crop]);
+
+  const blobKey = `${format}:${format === 'image/png' ? 'lossless' : quality}:${
+    format === 'image/jpeg' && preserveExif && sourceExif ? 'exif' : 'noexif'
+  }`;
+
+  const getOrRenderCanvas = (): HTMLCanvasElement | null => {
+    if (!sourceImage) return null;
+    if (!exportCanvasRef.current) {
+      exportCanvasRef.current = renderExportCanvas(
+        sourceImage,
+        crop,
+        activeFilter,
+        filterIntensity,
+        adjustments
+      );
+    }
+    return exportCanvasRef.current;
+  };
+
+  const encodeBlob = async (key: string): Promise<Blob | null> => {
+    if (readyBlobRef.current && readyBlobRef.current.key === key) {
+      return readyBlobRef.current.blob;
+    }
+    const canvas = getOrRenderCanvas();
+    if (!canvas) return null;
+
+    const rawBlob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(
+        (blob) => resolve(blob),
+        format,
+        format === 'image/png' ? undefined : quality / 100
+      );
+    });
+    if (!rawBlob) return null;
+
+    const finalBlob =
+      format === 'image/jpeg' && preserveExif && sourceExif
+        ? await injectExifIntoJpegBlob(rawBlob, sourceExif)
+        : rawBlob;
+
+    readyBlobRef.current = { key, blob: finalBlob };
+    return finalBlob;
+  };
+
+  // Compute exact output file size after a short debounce whenever export settings change
+  useEffect(() => {
+    if (!isOpen || !sourceImage) return;
+    let cancelled = false;
+    setIsMeasuring(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const blob = await encodeBlob(blobKey);
+        if (!cancelled) {
+          setEstimatedSize(blob ? blob.size : null);
+          setIsMeasuring(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setEstimatedSize(null);
+          setIsMeasuring(false);
+        }
+      }
+    }, 280);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, sourceImage, blobKey, activeFilter, filterIntensity, adjustments, crop]);
 
   if (!isOpen || !sourceImage) return null;
 
@@ -56,32 +154,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const baseName = fileName.replace(/\.[^/.]+$/, '').trim() || 'fotografija';
   const outputFileName = `${baseName}-luma.${currentExt}`;
 
-  const buildBlob = async (): Promise<Blob | null> => {
-    const canvas = renderExportCanvas(
-      sourceImage,
-      crop,
-      activeFilter,
-      filterIntensity,
-      adjustments
-    );
-    const rawBlob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (blob) => resolve(blob),
-        format,
-        format === 'image/png' ? undefined : quality / 100
-      );
-    });
-    if (!rawBlob) return null;
-    if (format === 'image/jpeg' && preserveExif && sourceExif) {
-      return injectExifIntoJpegBlob(rawBlob, sourceExif);
-    }
-    return rawBlob;
-  };
-
   const handleDownload = async () => {
     setIsExporting(true);
     try {
-      const blob = await buildBlob();
+      const blob = await encodeBlob(blobKey);
       if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -100,7 +176,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const handleShare = async () => {
     setIsExporting(true);
     try {
-      const blob = await buildBlob();
+      const blob = await encodeBlob(blobKey);
       if (!blob) return;
       const file = new File([blob], outputFileName, { type: format });
       if (canShareFiles && navigator.canShare({ files: [file] })) {
@@ -138,6 +214,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             <h2 className="text-base font-semibold tracking-tight">Izvozi fotografijo</h2>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
               {dims.width} × {dims.height} px
+              {estimatedSize !== null
+                ? ` · ${formatFileSize(estimatedSize)}`
+                : isMeasuring
+                  ? ' · …'
+                  : ''}
             </p>
           </div>
           <button
@@ -173,7 +254,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           {format === 'image/png' ? (
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Najvišja kakovost brez izgube detajlov.
+              Najvišja kakovost brez izgube detajlov (večja datoteka).
             </p>
           ) : (
             <div className="flex flex-col gap-1">
@@ -217,9 +298,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </label>
           )}
 
-          <div className="flex items-center justify-between rounded-xl bg-zinc-100/80 px-3.5 py-2.5 text-xs dark:bg-zinc-900">
-            <span className="text-zinc-500 dark:text-zinc-400">Datoteka</span>
-            <span className="truncate max-w-[220px] font-mono text-zinc-800 dark:text-zinc-200">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-100/80 px-3.5 py-2.5 text-xs dark:bg-zinc-900">
+            <span className="text-zinc-500 dark:text-zinc-400 shrink-0">Datoteka</span>
+            <span className="truncate max-w-[190px] font-mono text-zinc-800 dark:text-zinc-200">
               {outputFileName}
             </span>
           </div>
