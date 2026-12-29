@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Columns2, MoveHorizontal, Upload } from 'lucide-react';
+import { Columns2, ImagePlus, MoveHorizontal, Upload } from 'lucide-react';
 import { Adjustments, CropRect, CropState, FilterPreset, ToolTab } from '../types/editor';
 import { EMPTY_RECIPE } from '../data/defaultFilters';
 import {
@@ -583,6 +583,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* Clear Open / Gallery button tucked at bottom-left of canvas */}
+      {sourceImage && !isCropView && (
+        <button
+          type="button"
+          onClick={onQuickOpenUpload}
+          aria-label="Odpri fotografijo iz galerije"
+          title="Odpri fotografijo iz galerije"
+          className="absolute bottom-3 left-3 sm:bottom-4 sm:left-5 z-30 flex h-10 items-center gap-1.5 rounded-full border border-zinc-300/80 bg-white/88 px-3.5 text-xs font-medium text-zinc-800 shadow-md backdrop-blur-md hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A] transition-all duration-150"
+        >
+          <ImagePlus className="h-[16px] w-[16px] text-[#E8722B]" strokeWidth={1.9} />
+          <span>Odpri</span>
+        </button>
       )}
 
       {/* Compact icon-only Hold-to-Compare button tucked at bottom-right of canvas */}
