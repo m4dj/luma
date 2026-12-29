@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Settings,
   Sliders,
-  Smartphone,
   Undo2,
 } from 'lucide-react';
 import {
@@ -611,7 +610,22 @@ export default function App() {
               title="Namesti aplikacijo Luma"
               aria-label="Namesti aplikacijo"
             >
-              <Smartphone className="h-[15px] w-[15px]" strokeWidth={1.65} />
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.7}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-[19px] w-[19px]"
+                aria-hidden="true"
+              >
+                <rect x="5.5" y="2.5" width="13" height="19" rx="2.5" />
+                <g className="install-arrow-pulse">
+                  <path d="M12 7.5v7" />
+                  <path d="M9.2 11.9 12 14.7l2.8-2.8" />
+                </g>
+              </svg>
             </button>
           )}
 

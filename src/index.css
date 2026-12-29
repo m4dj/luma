@@ -152,8 +152,27 @@ input[type="range"].studio-slider:active::-moz-range-thumb {
   animation-name: luma-letter-glow-dark;
 }
 
+/* Gentle downward pulsing arrow inside the install-as-app icon */
+@keyframes install-arrow-pulse {
+  0%, 100% {
+    transform: translateY(-1px);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(1.6px);
+    opacity: 1;
+  }
+}
+
+.install-arrow-pulse {
+  animation: install-arrow-pulse 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .luma-letter {
+  .luma-letter,
+  .install-arrow-pulse {
     animation: none;
     text-shadow: none;
   }
