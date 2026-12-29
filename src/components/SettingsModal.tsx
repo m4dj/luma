@@ -1,6 +1,7 @@
 import React from 'react';
 import { Download, Moon, Sun, X } from 'lucide-react';
 import { SamplePhoto, ThemeMode } from '../types/editor';
+import { APP_VERSION } from '../version';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -179,7 +180,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Subtle version footer */}
           <p className="pt-1 text-center text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500">
-            Luma by m4dj · v1.0
+            Luma by m4dj · v{APP_VERSION}
           </p>
         </div>
       </div>

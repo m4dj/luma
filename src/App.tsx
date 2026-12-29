@@ -60,6 +60,7 @@ import { FilterManagerModal } from './components/FilterManagerModal';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
+import { APP_VERSION } from './version';
 
 const MAX_HISTORY = 24;
 
@@ -594,7 +595,7 @@ export default function App() {
                 ))}
               </span>
               <span className="mt-0.5 text-[9.5px] font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
-                by m4dj <span className="opacity-65 font-mono">· 1.0</span>
+                by m4dj <span className="opacity-65 font-mono">· {APP_VERSION}</span>
               </span>
             </span>
           </button>

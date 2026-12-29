@@ -27,6 +27,9 @@ interface CanvasStageProps {
 type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
 
 const MIN_CROP_SIZE = 0.08;
+const FAST_PREVIEW_MAX_DIM = 1120;
+const HQ_PREVIEW_MAX_DIM = 2560;
+const HQ_PREVIEW_DELAY_MS = 950;
 
 function parseAspectRatio(
   option: CropState['aspectRatio'],
@@ -72,6 +75,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const editedCanvasRef = useRef<HTMLCanvasElement>(null);
   const baseBufferRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const hqTimerRef = useRef<number | null>(null);
 
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
   const [stageBox, setStageBox] = useState({ width: 0, height: 0 });
@@ -123,66 +127,97 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  const renderBaseAndEdited = useCallback(() => {
-    if (!sourceImage || !originalCanvasRef.current || !editedCanvasRef.current) return;
+  const renderBaseAndEdited = useCallback(
+    (maxDim: number, isHqPass = false) => {
+      if (!sourceImage || !originalCanvasRef.current || !editedCanvasRef.current) return;
 
-    const previewMaxDim = 1120;
-    const base = baseBufferRef.current ?? document.createElement('canvas');
-    baseBufferRef.current = base;
+      const base = baseBufferRef.current ?? document.createElement('canvas');
+      baseBufferRef.current = base;
 
-    drawTransformedImage(base, sourceImage, crop, {
-      applyCrop: !isCropView,
-      maxDim: previewMaxDim,
-    });
+      drawTransformedImage(base, sourceImage, crop, {
+        applyCrop: !isCropView,
+        maxDim,
+      });
 
-    const w = base.width;
-    const h = base.height;
+      const w = base.width;
+      const h = base.height;
 
-    const origCanvas = originalCanvasRef.current;
-    const editCanvas = editedCanvasRef.current;
+      const origCanvas = originalCanvasRef.current;
+      const editCanvas = editedCanvasRef.current;
 
-    if (origCanvas.width !== w || origCanvas.height !== h) {
-      origCanvas.width = w;
-      origCanvas.height = h;
-    }
-    if (editCanvas.width !== w || editCanvas.height !== h) {
-      editCanvas.width = w;
-      editCanvas.height = h;
-    }
+      if (origCanvas.width !== w || origCanvas.height !== h) {
+        origCanvas.width = w;
+        origCanvas.height = h;
+      }
+      if (editCanvas.width !== w || editCanvas.height !== h) {
+        editCanvas.width = w;
+        editCanvas.height = h;
+      }
 
-    const origCtx = origCanvas.getContext('2d');
-    if (origCtx) {
-      origCtx.clearRect(0, 0, w, h);
-      origCtx.drawImage(base, 0, 0);
-    }
+      const origCtx = origCanvas.getContext('2d');
+      if (origCtx) {
+        origCtx.clearRect(0, 0, w, h);
+        origCtx.drawImage(base, 0, 0);
+      }
 
-    const editCtx = editCanvas.getContext('2d', { willReadFrequently: true });
-    if (editCtx) {
-      editCtx.clearRect(0, 0, w, h);
-      editCtx.drawImage(base, 0, 0);
-      const recipe = activeFilter?.recipe ?? EMPTY_RECIPE;
-      const combined = combineRecipe(recipe, filterIntensity, adjustments);
-      applyColorPipeline(editCtx, w, h, combined);
-    }
+      const editCtx = editCanvas.getContext('2d', { willReadFrequently: true });
+      if (editCtx) {
+        editCtx.clearRect(0, 0, w, h);
+        editCtx.drawImage(base, 0, 0);
+        const recipe = activeFilter?.recipe ?? EMPTY_RECIPE;
+        const combined = combineRecipe(recipe, filterIntensity, adjustments);
+        applyColorPipeline(editCtx, w, h, combined);
+      }
 
-    const rot = getRotatedDimensions(
-      sourceImage.naturalWidth,
-      sourceImage.naturalHeight,
-      crop.rotateSteps
-    );
-    setStageAspect(rot.width / Math.max(1, rot.height));
-    setCanvasSize({ width: w, height: h });
-  }, [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments]);
+      if (!isHqPass) {
+        const rot = getRotatedDimensions(
+          sourceImage.naturalWidth,
+          sourceImage.naturalHeight,
+          crop.rotateSteps
+        );
+        setStageAspect(rot.width / Math.max(1, rot.height));
+        setCanvasSize({ width: w, height: h });
+      }
+    },
+    [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments]
+  );
 
   useEffect(() => {
+    let cancelled = false;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (hqTimerRef.current) window.clearTimeout(hqTimerRef.current);
+
+    // 1) Immediate fast preview for responsive sliders & filter switching
     rafRef.current = requestAnimationFrame(() => {
-      renderBaseAndEdited();
+      if (!cancelled) renderBaseAndEdited(FAST_PREVIEW_MAX_DIM, false);
     });
+
+    // 2) Settled high-quality preview after ~1s of idle time
+    if (sourceImage) {
+      const sourceMax = Math.max(sourceImage.naturalWidth, sourceImage.naturalHeight);
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      const displayMax = Math.max(stageBox.width, stageBox.height);
+      const desiredHqDim = displayMax > 0 ? Math.ceil(displayMax * dpr) : 2048;
+      const hqMaxDim = Math.min(
+        sourceMax,
+        Math.min(HQ_PREVIEW_MAX_DIM, Math.max(FAST_PREVIEW_MAX_DIM, desiredHqDim))
+      );
+
+      if (hqMaxDim > FAST_PREVIEW_MAX_DIM) {
+        hqTimerRef.current = window.setTimeout(() => {
+          rafRef.current = requestAnimationFrame(() => {
+            if (!cancelled) renderBaseAndEdited(hqMaxDim, true);
+          });
+        }, HQ_PREVIEW_DELAY_MS);
+      }
+    }
+
     return () => {
+      cancelled = true;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (hqTimerRef.current) window.clearTimeout(hqTimerRef.current);
     };
-  }, [renderBaseAndEdited]);
+  }, [renderBaseAndEdited, sourceImage, stageBox.width, stageBox.height]);
 
   // Split divider pointer dragging
   useEffect(() => {
