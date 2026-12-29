@@ -1,4 +1,4 @@
-const CACHE_NAME = 'luma-pwa-v12';
+const CACHE_NAME = 'luma-pwa-v14';
 const APP_SHELL = [
   './',
   './index.html',

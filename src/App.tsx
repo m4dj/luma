@@ -50,6 +50,7 @@ import {
   getRotatedDimensions,
 } from './utils/imageEngine';
 import { detectHorizonAngle } from './utils/autoStraighten';
+import { ExifMetadata, extractExifFromFile } from './utils/exif';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { CanvasStage } from './components/CanvasStage';
 import { FilterPanel } from './components/FilterPanel';
@@ -112,6 +113,7 @@ export default function App() {
     isSample: true,
   });
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
+  const [sourceExif, setSourceExif] = useState<ExifMetadata | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
 
   const [isManagerOpen, setIsManagerOpen] = useState(false);
@@ -302,6 +304,12 @@ export default function App() {
         naturalHeight: 0,
         isSample: false,
       });
+      setSourceExif(null);
+      extractExifFromFile(file).then((meta) => {
+        if (objectUrlRef.current === url) {
+          setSourceExif(meta);
+        }
+      });
       setEditState(cloneEditState(DEFAULT_EDIT_STATE));
       setPast([]);
       setFuture([]);
@@ -322,6 +330,7 @@ export default function App() {
       naturalHeight: 0,
       isSample: true,
     });
+    setSourceExif(null);
     setEditState(cloneEditState(DEFAULT_EDIT_STATE));
     setPast([]);
     setFuture([]);
@@ -899,6 +908,7 @@ export default function App() {
         isOpen={isExportOpen}
         fileName={imageInfo.name}
         sourceImage={sourceImage}
+        sourceExif={sourceExif}
         activeFilter={activeFilter}
         filterIntensity={editState.filterIntensity}
         adjustments={editState.adjustments}

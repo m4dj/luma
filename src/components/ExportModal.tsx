@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
 import { Adjustments, CropState, FilterPreset } from '../types/editor';
 import { getOutputDimensions, renderExportCanvas } from '../utils/imageEngine';
+import { ExifMetadata, injectExifIntoJpegBlob } from '../utils/exif';
 
 type ExportFormat = 'image/jpeg' | 'image/png' | 'image/webp';
 
@@ -9,6 +10,7 @@ interface ExportModalProps {
   isOpen: boolean;
   fileName: string;
   sourceImage: HTMLImageElement | null;
+  sourceExif: ExifMetadata | null;
   activeFilter: FilterPreset | undefined;
   filterIntensity: number;
   adjustments: Adjustments;
@@ -26,14 +28,16 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   isOpen,
   fileName,
   sourceImage,
+  sourceExif,
   activeFilter,
   filterIntensity,
   adjustments,
   crop,
   onClose,
 }) => {
-  const [format, setFormat] = useState<ExportFormat>('image/png');
+  const [format, setFormat] = useState<ExportFormat>('image/jpeg');
   const [quality, setQuality] = useState(100);
+  const [preserveExif, setPreserveExif] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
 
   const dims = useMemo(() => {
@@ -60,13 +64,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       filterIntensity,
       adjustments
     );
-    return new Promise((resolve) => {
+    const rawBlob = await new Promise<Blob | null>((resolve) => {
       canvas.toBlob(
         (blob) => resolve(blob),
         format,
         format === 'image/png' ? undefined : quality / 100
       );
     });
+    if (!rawBlob) return null;
+    if (format === 'image/jpeg' && preserveExif && sourceExif) {
+      return injectExifIntoJpegBlob(rawBlob, sourceExif);
+    }
+    return rawBlob;
   };
 
   const handleDownload = async () => {
@@ -190,6 +199,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 }}
               />
             </div>
+          )}
+
+          {format === 'image/jpeg' && sourceExif && (
+            <label className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200/80 px-3.5 py-2.5 text-xs cursor-pointer dark:border-zinc-800">
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                {sourceExif.hasGps
+                  ? 'Ohrani lokacijo in podatke (EXIF)'
+                  : 'Ohrani datum in podatke (EXIF)'}
+              </span>
+              <input
+                type="checkbox"
+                checked={preserveExif}
+                onChange={(e) => setPreserveExif(e.target.checked)}
+                className="h-4 w-4 accent-[#E8722B] cursor-pointer shrink-0"
+              />
+            </label>
           )}
 
           <div className="flex items-center justify-between rounded-xl bg-zinc-100/80 px-3.5 py-2.5 text-xs dark:bg-zinc-900">
