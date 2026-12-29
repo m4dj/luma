@@ -1,0 +1,624 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Columns2, MoveHorizontal, Upload } from 'lucide-react';
+import { Adjustments, CropRect, CropState, FilterPreset, ToolTab } from '../types/editor';
+import { EMPTY_RECIPE } from '../data/defaultFilters';
+import {
+  applyColorPipeline,
+  combineRecipe,
+  drawTransformedImage,
+  getRotatedDimensions,
+} from '../utils/imageEngine';
+
+interface CanvasStageProps {
+  sourceImage: HTMLImageElement | null;
+  activeFilter: FilterPreset | undefined;
+  filterIntensity: number;
+  adjustments: Adjustments;
+  crop: CropState;
+  activeTab: ToolTab;
+  hasColorEdits: boolean;
+  showOriginal: boolean;
+  onHoldOriginalChange: (active: boolean) => void;
+  onCropRectChange: (rect: CropRect) => void;
+  onFileDrop: (file: File) => void;
+  onQuickOpenUpload: () => void;
+}
+
+type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w';
+
+const MIN_CROP_SIZE = 0.08;
+
+function parseAspectRatio(
+  option: CropState['aspectRatio'],
+  stageAspect: number
+): number | null {
+  switch (option) {
+    case 'free':
+      return null;
+    case 'original':
+      return stageAspect;
+    case '1:1':
+      return 1;
+    case '4:3':
+      return 4 / 3;
+    case '3:4':
+      return 3 / 4;
+    case '16:9':
+      return 16 / 9;
+    case '9:16':
+      return 9 / 16;
+    default:
+      return null;
+  }
+}
+
+export const CanvasStage: React.FC<CanvasStageProps> = ({
+  sourceImage,
+  activeFilter,
+  filterIntensity,
+  adjustments,
+  crop,
+  activeTab,
+  hasColorEdits,
+  showOriginal,
+  onHoldOriginalChange,
+  onCropRectChange,
+  onFileDrop,
+  onQuickOpenUpload,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const originalCanvasRef = useRef<HTMLCanvasElement>(null);
+  const editedCanvasRef = useRef<HTMLCanvasElement>(null);
+  const baseBufferRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [stageAspect, setStageAspect] = useState(4 / 3);
+  // 0 = tucked cleanly at the left edge (100% edited image visible)
+  const [splitPos, setSplitPos] = useState(0);
+  const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const splitDragMovedRef = useRef(false);
+  const cropDragRef = useRef<{
+    handle: DragHandle;
+    startX: number;
+    startY: number;
+    startRect: CropRect;
+    frameW: number;
+    frameH: number;
+  } | null>(null);
+
+  const isCropView = activeTab === 'crop';
+
+  // Reset split handle cleanly when all edits are cleared
+  useEffect(() => {
+    if (!hasColorEdits && splitPos !== 0) {
+      setSplitPos(0);
+    }
+  }, [hasColorEdits, splitPos]);
+
+  const renderBaseAndEdited = useCallback(() => {
+    if (!sourceImage || !originalCanvasRef.current || !editedCanvasRef.current) return;
+
+    const previewMaxDim = 1120;
+    const base = baseBufferRef.current ?? document.createElement('canvas');
+    baseBufferRef.current = base;
+
+    drawTransformedImage(base, sourceImage, crop, {
+      applyCrop: !isCropView,
+      maxDim: previewMaxDim,
+    });
+
+    const w = base.width;
+    const h = base.height;
+
+    const origCanvas = originalCanvasRef.current;
+    const editCanvas = editedCanvasRef.current;
+
+    if (origCanvas.width !== w || origCanvas.height !== h) {
+      origCanvas.width = w;
+      origCanvas.height = h;
+    }
+    if (editCanvas.width !== w || editCanvas.height !== h) {
+      editCanvas.width = w;
+      editCanvas.height = h;
+    }
+
+    const origCtx = origCanvas.getContext('2d');
+    if (origCtx) {
+      origCtx.clearRect(0, 0, w, h);
+      origCtx.drawImage(base, 0, 0);
+    }
+
+    const editCtx = editCanvas.getContext('2d', { willReadFrequently: true });
+    if (editCtx) {
+      editCtx.clearRect(0, 0, w, h);
+      editCtx.drawImage(base, 0, 0);
+      const recipe = activeFilter?.recipe ?? EMPTY_RECIPE;
+      const combined = combineRecipe(recipe, filterIntensity, adjustments);
+      applyColorPipeline(editCtx, w, h, combined);
+    }
+
+    const rot = getRotatedDimensions(
+      sourceImage.naturalWidth,
+      sourceImage.naturalHeight,
+      crop.rotateSteps
+    );
+    setStageAspect(rot.width / Math.max(1, rot.height));
+    setCanvasSize({ width: w, height: h });
+  }, [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments]);
+
+  useEffect(() => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      renderBaseAndEdited();
+    });
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [renderBaseAndEdited]);
+
+  // Split divider pointer dragging
+  useEffect(() => {
+    if (!isDraggingSplit) return;
+
+    const handleMove = (e: PointerEvent) => {
+      const frame = frameRef.current;
+      if (!frame) return;
+      splitDragMovedRef.current = true;
+      const bounds = frame.getBoundingClientRect();
+      const rawPct = ((e.clientX - bounds.left) / Math.max(1, bounds.width)) * 100;
+      if (rawPct <= 2) setSplitPos(0);
+      else if (rawPct >= 98) setSplitPos(100);
+      else setSplitPos(rawPct);
+    };
+    const handleUp = () => setIsDraggingSplit(false);
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+  }, [isDraggingSplit]);
+
+  // Crop drag handling
+  const startCropDrag = (handle: DragHandle, e: React.PointerEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const frame = frameRef.current;
+    if (!frame) return;
+    const bounds = frame.getBoundingClientRect();
+    cropDragRef.current = {
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      startRect: { ...crop.rect },
+      frameW: bounds.width,
+      frameH: bounds.height,
+    };
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const drag = cropDragRef.current;
+      if (!drag) return;
+      const dx = (moveEvent.clientX - drag.startX) / Math.max(1, drag.frameW);
+      const dy = (moveEvent.clientY - drag.startY) / Math.max(1, drag.frameH);
+      const { x, y, width, height } = drag.startRect;
+      const targetRatio = parseAspectRatio(crop.aspectRatio, stageAspect);
+
+      if (drag.handle === 'move') {
+        const nx = Math.max(0, Math.min(1 - width, x + dx));
+        const ny = Math.max(0, Math.min(1 - height, y + dy));
+        onCropRectChange({ x: nx, y: ny, width, height });
+        return;
+      }
+
+      let left = x;
+      let top = y;
+      let right = x + width;
+      let bottom = y + height;
+
+      if (drag.handle.includes('w')) {
+        left = Math.max(0, Math.min(right - MIN_CROP_SIZE, x + dx));
+      }
+      if (drag.handle.includes('e')) {
+        right = Math.min(1, Math.max(left + MIN_CROP_SIZE, x + width + dx));
+      }
+      if (drag.handle.includes('n')) {
+        top = Math.max(0, Math.min(bottom - MIN_CROP_SIZE, y + dy));
+      }
+      if (drag.handle.includes('s')) {
+        bottom = Math.min(1, Math.max(top + MIN_CROP_SIZE, y + height + dy));
+      }
+
+      let nw = right - left;
+      let nh = bottom - top;
+
+      if (targetRatio !== null && drag.frameW > 0 && drag.frameH > 0) {
+        const normRatio = targetRatio / stageAspect;
+        const movingVertical = drag.handle === 'n' || drag.handle === 's';
+
+        if (movingVertical) {
+          nw = nh * normRatio;
+          if (nw > 1) {
+            nw = 1;
+            nh = nw / normRatio;
+          }
+          const cx = (x + x + width) / 2;
+          left = Math.max(0, Math.min(1 - nw, cx - nw / 2));
+          right = left + nw;
+          if (drag.handle === 'n') {
+            top = bottom - nh;
+            if (top < 0) {
+              top = 0;
+              bottom = nh;
+            }
+          } else {
+            bottom = top + nh;
+            if (bottom > 1) {
+              bottom = 1;
+              top = 1 - nh;
+            }
+          }
+        } else {
+          nh = nw / normRatio;
+          if (nh > 1) {
+            nh = 1;
+            nw = nh * normRatio;
+          }
+          if (drag.handle.includes('w')) {
+            left = right - nw;
+            if (left < 0) {
+              left = 0;
+              nw = right;
+              nh = nw / normRatio;
+            }
+          } else {
+            right = left + nw;
+            if (right > 1) {
+              right = 1;
+              nw = 1 - left;
+              nh = nw / normRatio;
+            }
+          }
+          if (drag.handle.includes('n')) {
+            top = bottom - nh;
+            if (top < 0) {
+              top = 0;
+              nh = bottom;
+              nw = nh * normRatio;
+              if (drag.handle.includes('w')) left = right - nw;
+              else right = left + nw;
+            }
+          } else if (drag.handle.includes('s')) {
+            bottom = top + nh;
+            if (bottom > 1) {
+              bottom = 1;
+              nh = 1 - top;
+              nw = nh * normRatio;
+              if (drag.handle.includes('w')) left = right - nw;
+              else right = left + nw;
+            }
+          } else {
+            const cy = (y + y + height) / 2;
+            top = Math.max(0, Math.min(1 - nh, cy - nh / 2));
+            bottom = top + nh;
+          }
+        }
+      }
+
+      onCropRectChange({
+        x: Math.max(0, left),
+        y: Math.max(0, top),
+        width: Math.max(MIN_CROP_SIZE, Math.min(1, right - left)),
+        height: Math.max(MIN_CROP_SIZE, Math.min(1, bottom - top)),
+      });
+    };
+
+    const handleUp = () => {
+      cropDragRef.current = null;
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+  };
+
+  // File drag & drop
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (!isDragOver) setIsDragOver(true);
+  };
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    if (e.currentTarget === e.target) setIsDragOver(false);
+  };
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith('image/')) {
+      onFileDrop(file);
+    }
+  };
+
+  const showOriginalFull = !isCropView && showOriginal;
+  const showSplitHandle = !isCropView && !showOriginal && hasColorEdits;
+  const isSplitOpen = showSplitHandle && splitPos > 0.5;
+
+  // Keep the handle grabbable right inside the image bounds when tucked at 0% or 100%
+  const handleLeftStyle = `clamp(20px, ${splitPos}%, calc(100% - 20px))`;
+
+  return (
+    <div
+      ref={containerRef}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className="relative flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden p-3 sm:p-6 lg:p-8 select-none"
+    >
+      {!sourceImage ? (
+        <button
+          onClick={onQuickOpenUpload}
+          className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-700 px-10 py-14 text-center transition-colors hover:border-[#E8722B] hover:bg-zinc-200/40 dark:hover:bg-zinc-900/60"
+        >
+          <Upload className="h-8 w-8 text-zinc-500 dark:text-zinc-400" strokeWidth={1.6} />
+          <span className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+            Odpri fotografijo
+          </span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            Izberi iz galerije ali povleci sliko sem
+          </span>
+        </button>
+      ) : (
+        <div
+          ref={frameRef}
+          className="relative flex items-center justify-center max-h-full max-w-full overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
+          style={
+            canvasSize.width > 0 && canvasSize.height > 0
+              ? { aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }
+              : undefined
+          }
+        >
+          {/* Edited output canvas */}
+          <canvas
+            ref={editedCanvasRef}
+            className="block max-h-[calc(100dvh-19.5rem)] lg:max-h-[calc(100dvh-6.5rem)] max-w-full h-auto w-auto object-contain"
+            style={{ opacity: showOriginalFull ? 0 : 1 }}
+          />
+
+          {/* Original canvas layer (full when holding compare icon, clipped during split drag) */}
+          <canvas
+            ref={originalCanvasRef}
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            style={{
+              opacity: showOriginalFull || isSplitOpen ? 1 : 0,
+              clipPath: isSplitOpen ? `inset(0 ${100 - splitPos}% 0 0)` : undefined,
+            }}
+          />
+
+          {/* Original label when holding the compare icon */}
+          {showOriginalFull && (
+            <div className="pointer-events-none absolute top-3 left-3 rounded-md bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+              Original
+            </div>
+          )}
+
+          {/* Subtle Prej / Potem labels when dragging split divider */}
+          {isSplitOpen && splitPos > 10 && (
+            <div className="pointer-events-none absolute top-3 left-3 rounded-md bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+              Prej
+            </div>
+          )}
+          {isSplitOpen && splitPos < 90 && (
+            <div className="pointer-events-none absolute top-3 right-3 rounded-md bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+              Potem
+            </div>
+          )}
+
+          {/* On-image draggable Split Comparison Indicator */}
+          {showSplitHandle && (
+            <>
+              {/* Hairline divider visible while split is pulled across the image */}
+              {isSplitOpen && splitPos < 99.5 && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 z-10 w-[1.5px] -translate-x-1/2 bg-white/95 shadow-[0_0_6px_rgba(0,0,0,0.6)]"
+                  style={{ left: `${splitPos}%` }}
+                />
+              )}
+
+              {/* Draggable handle grip (tap to toggle 0% ↔ 50%, or drag smoothly left/right) */}
+              <button
+                type="button"
+                aria-label="Povleci levo ali desno za primerjavo prej in potem"
+                title="Povleci levo/desno za primerjavo (klik za sredino)"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  splitDragMovedRef.current = false;
+                  setIsDraggingSplit(true);
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!splitDragMovedRef.current) {
+                    setSplitPos((prev) => (prev > 5 ? 0 : 50));
+                  }
+                }}
+                style={{ left: handleLeftStyle }}
+                className={`absolute top-1/2 z-20 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize items-center justify-center rounded-full shadow-lg transition-all duration-150 touch-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E8722B] ${
+                  isSplitOpen || isDraggingSplit
+                    ? 'bg-white text-zinc-900 ring-1 ring-black/15 scale-100 opacity-95'
+                    : 'bg-black/45 text-white ring-1 ring-white/40 backdrop-blur-sm opacity-75 hover:opacity-100 hover:bg-white hover:text-zinc-900'
+                }`}
+              >
+                <MoveHorizontal className="h-4 w-4" strokeWidth={2} />
+              </button>
+            </>
+          )}
+
+          {/* Interactive Crop Overlay */}
+          {isCropView && (
+            <div className="absolute inset-0 z-20 touch-none">
+              <div
+                className="pointer-events-none absolute bg-black/58"
+                style={{ top: 0, left: 0, right: 0, height: `${crop.rect.y * 100}%` }}
+              />
+              <div
+                className="pointer-events-none absolute bg-black/58"
+                style={{
+                  top: `${(crop.rect.y + crop.rect.height) * 100}%`,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                }}
+              />
+              <div
+                className="pointer-events-none absolute bg-black/58"
+                style={{
+                  top: `${crop.rect.y * 100}%`,
+                  height: `${crop.rect.height * 100}%`,
+                  left: 0,
+                  width: `${crop.rect.x * 100}%`,
+                }}
+              />
+              <div
+                className="pointer-events-none absolute bg-black/58"
+                style={{
+                  top: `${crop.rect.y * 100}%`,
+                  height: `${crop.rect.height * 100}%`,
+                  left: `${(crop.rect.x + crop.rect.width) * 100}%`,
+                  right: 0,
+                }}
+              />
+
+              <div
+                className="absolute border border-white/90 cursor-move"
+                style={{
+                  left: `${crop.rect.x * 100}%`,
+                  top: `${crop.rect.y * 100}%`,
+                  width: `${crop.rect.width * 100}%`,
+                  height: `${crop.rect.height * 100}%`,
+                }}
+                onPointerDown={(e) => startCropDrag('move', e)}
+              >
+                {/* Rule of thirds grid lines */}
+                <div className="pointer-events-none absolute inset-y-0 left-1/3 w-px bg-white/35" />
+                <div className="pointer-events-none absolute inset-y-0 left-2/3 w-px bg-white/35" />
+                <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-white/35" />
+                <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-white/35" />
+
+                {/* Corner handles */}
+                {(['nw', 'ne', 'sw', 'se'] as const).map((corner) => {
+                  const posClass =
+                    corner === 'nw'
+                      ? '-top-3 -left-3 cursor-nwse-resize'
+                      : corner === 'ne'
+                        ? '-top-3 -right-3 cursor-nesw-resize'
+                        : corner === 'sw'
+                          ? '-bottom-3 -left-3 cursor-nesw-resize'
+                          : '-bottom-3 -right-3 cursor-nwse-resize';
+
+                  const barH =
+                    corner === 'nw'
+                      ? 'top-3 left-3 h-[3px] w-5'
+                      : corner === 'ne'
+                        ? 'top-3 right-3 h-[3px] w-5'
+                        : corner === 'sw'
+                          ? 'bottom-3 left-3 h-[3px] w-5'
+                          : 'bottom-3 right-3 h-[3px] w-5';
+
+                  const barV =
+                    corner === 'nw'
+                      ? 'top-3 left-3 w-[3px] h-5'
+                      : corner === 'ne'
+                        ? 'top-3 right-3 w-[3px] h-5'
+                        : corner === 'sw'
+                          ? 'bottom-3 left-3 w-[3px] h-5'
+                          : 'bottom-3 right-3 w-[3px] h-5';
+
+                  return (
+                    <div
+                      key={corner}
+                      onPointerDown={(e) => startCropDrag(corner, e)}
+                      className={`absolute h-10 w-10 ${posClass}`}
+                    >
+                      <span className={`absolute bg-white shadow ${barH}`} />
+                      <span className={`absolute bg-white shadow ${barV}`} />
+                    </div>
+                  );
+                })}
+
+                {/* Side edge handles */}
+                <div
+                  onPointerDown={(e) => startCropDrag('n', e)}
+                  className="absolute -top-2.5 left-1/2 h-6 w-12 -translate-x-1/2 cursor-ns-resize flex items-center justify-center"
+                >
+                  <span className="h-[3px] w-6 rounded-full bg-white/95 shadow" />
+                </div>
+                <div
+                  onPointerDown={(e) => startCropDrag('s', e)}
+                  className="absolute -bottom-2.5 left-1/2 h-6 w-12 -translate-x-1/2 cursor-ns-resize flex items-center justify-center"
+                >
+                  <span className="h-[3px] w-6 rounded-full bg-white/95 shadow" />
+                </div>
+                <div
+                  onPointerDown={(e) => startCropDrag('w', e)}
+                  className="absolute top-1/2 -left-2.5 h-12 w-6 -translate-y-1/2 cursor-ew-resize flex items-center justify-center"
+                >
+                  <span className="h-6 w-[3px] rounded-full bg-white/95 shadow" />
+                </div>
+                <div
+                  onPointerDown={(e) => startCropDrag('e', e)}
+                  className="absolute top-1/2 -right-2.5 h-12 w-6 -translate-y-1/2 cursor-ew-resize flex items-center justify-center"
+                >
+                  <span className="h-6 w-[3px] rounded-full bg-white/95 shadow" />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Compact icon-only Hold-to-Compare button tucked at bottom-right of canvas */}
+      {sourceImage && !isCropView && (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onHoldOriginalChange(true);
+          }}
+          onPointerUp={() => onHoldOriginalChange(false)}
+          onPointerCancel={() => onHoldOriginalChange(false)}
+          onPointerLeave={() => onHoldOriginalChange(false)}
+          aria-label="Drži za prikaz originala"
+          title="Drži za prikaz originala"
+          className={`absolute bottom-3 right-3 sm:bottom-4 sm:right-5 z-30 flex h-10 w-10 items-center justify-center rounded-full shadow-md backdrop-blur-md transition-all duration-150 select-none touch-none ${
+            showOriginal
+              ? 'bg-[#E8722B] text-white scale-95 ring-2 ring-[#E8722B]/40'
+              : hasColorEdits
+                ? 'border border-zinc-300/80 bg-white/88 text-zinc-800 hover:bg-white dark:border-zinc-700/80 dark:bg-[#19191E]/85 dark:text-zinc-100 dark:hover:bg-[#23232A]'
+                : 'border border-zinc-200/70 bg-white/65 text-zinc-400 dark:border-zinc-800/70 dark:bg-[#16161A]/65 dark:text-zinc-500'
+          }`}
+        >
+          <Columns2 className="h-[18px] w-[18px]" strokeWidth={1.9} />
+        </button>
+      )}
+
+      {/* Drag & drop overlay */}
+      {isDragOver && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#E8722B] bg-black/55 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-2 text-white">
+            <Upload className="h-8 w-8 text-[#E8722B]" />
+            <span className="text-sm font-semibold">Spusti fotografijo za urejanje</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

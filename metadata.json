@@ -1,0 +1,6 @@
+{
+  "name": "Photo editor by m4dj",
+  "description": "Pregleden mobilni in namizni urejevalnik fotografij z modularnimi filtri, nastavitvijo jakosti, osnovnimi popravki, obrezovanjem, poravnavo in primerjavo prej/potem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
