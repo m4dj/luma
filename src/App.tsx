@@ -8,12 +8,11 @@ import {
   Aperture,
   Crop,
   Download,
-  Moon,
   Redo2,
   RotateCcw,
+  Settings,
   Sliders,
   Smartphone,
-  Sun,
   Undo2,
 } from 'lucide-react';
 import {
@@ -59,7 +58,7 @@ import { AdjustPanel } from './components/AdjustPanel';
 import { CropPanel } from './components/CropPanel';
 import { FilterManagerModal } from './components/FilterManagerModal';
 import { ExportModal } from './components/ExportModal';
-import { GalleryPickerModal } from './components/GalleryPickerModal';
+import { SettingsModal } from './components/SettingsModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
 
 const MAX_HISTORY = 24;
@@ -117,13 +116,18 @@ export default function App() {
 
   const [isManagerOpen, setIsManagerOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
-  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const { isInstallable, isInstalled, isIOS, isInIframe, install } = usePWAInstall();
+
+  const openGallery = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
 
   const handleInstallClick = useCallback(async () => {
     if (isInstallable) {
@@ -248,7 +252,7 @@ export default function App() {
         e.target instanceof HTMLTextAreaElement ||
         isManagerOpen ||
         isExportOpen ||
-        isGalleryOpen
+        isSettingsOpen
       ) {
         return;
       }
@@ -271,7 +275,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [activeTab, handleRedo, handleUndo, isExportOpen, isGalleryOpen, isManagerOpen]);
+  }, [activeTab, handleRedo, handleUndo, isExportOpen, isSettingsOpen, isManagerOpen]);
 
   const loadFile = useCallback(
     (file: File) => {
@@ -549,14 +553,27 @@ export default function App() {
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#F5F5F7] text-[#141417] dark:bg-[#0D0D0F] dark:text-[#F4F4F5] transition-colors duration-200">
+      {/* Hidden native gallery/file picker triggered directly by Odpri */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) loadFile(file);
+          e.target.value = '';
+        }}
+      />
+
       {/* Compact single-row Top App Bar */}
       <header className="pt-safe flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-200/90 bg-white/95 px-3 sm:px-5 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#131316]/95">
         <div className="flex min-w-0 items-center">
           <button
             type="button"
-            onClick={() => setIsGalleryOpen(true)}
+            onClick={openGallery}
             className="flex h-10 shrink-0 items-center gap-2 rounded-xl px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors"
-            title="Odpri drugo fotografijo"
+            title="Odpri fotografijo iz galerije"
           >
             <img
               src="./pwa-192x192.png"
@@ -610,20 +627,15 @@ export default function App() {
             <Redo2 className="h-[17px] w-[17px]" strokeWidth={1.8} />
           </button>
 
-          {/* Theme toggle Svetlo / Temno */}
+          {/* Settings button (Theme, sample photos, default filter intensity) */}
           <button
             type="button"
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            className="flex h-8 w-8 sm:h-9 sm:w-auto items-center justify-center gap-1.5 rounded-xl sm:px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
-            title={theme === 'dark' ? 'Preklopi na svetli način' : 'Preklopi na temni način'}
-            aria-label={theme === 'dark' ? 'Svetli način' : 'Temni način'}
+            onClick={() => setIsSettingsOpen(true)}
+            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white transition-colors"
+            title="Nastavitve (preobleka, primeri fotografij)"
+            aria-label="Nastavitve"
           >
-            {theme === 'dark' ? (
-              <Sun className="h-[17px] w-[17px] text-amber-400" strokeWidth={1.8} />
-            ) : (
-              <Moon className="h-[17px] w-[17px] text-zinc-700" strokeWidth={1.8} />
-            )}
-            <span className="hidden md:inline">{theme === 'dark' ? 'Svetlo' : 'Temno'}</span>
+            <Settings className="h-[17px] w-[17px]" strokeWidth={1.8} />
           </button>
 
           {/* Primary Save / Export CTA — label always visible so it is never confused with install */}
@@ -657,7 +669,7 @@ export default function App() {
             onHoldOriginalChange={setShowOriginal}
             onCropRectChange={handleCropRectChange}
             onFileDrop={loadFile}
-            onQuickOpenUpload={() => setIsGalleryOpen(true)}
+            onQuickOpenUpload={openGallery}
           />
 
           {/* Subtle Toast notification */}
@@ -753,7 +765,7 @@ export default function App() {
               )}
               <button
                 type="button"
-                onClick={() => setIsGalleryOpen(true)}
+                onClick={openGallery}
                 className="font-medium text-[#E8722B] hover:underline whitespace-nowrap"
               >
                 Zamenjaj sliko
@@ -833,14 +845,22 @@ export default function App() {
         onClose={() => setIsExportOpen(false)}
       />
 
-      <GalleryPickerModal
-        isOpen={isGalleryOpen}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        theme={theme}
         samples={SAMPLE_PHOTOS}
         activeSampleUrl={imageInfo.src}
-        isPWAInstallable={!isInstalled}
-        onClose={() => setIsGalleryOpen(false)}
-        onPickFile={loadFile}
+        defaultFilterIntensity={defaultFilterIntensity}
+        showInstallButton={!isInstalled}
+        onClose={() => setIsSettingsOpen(false)}
+        onThemeChange={setTheme}
         onPickSample={loadSample}
+        onDefaultIntensityChange={(val) => {
+          setDefaultFilterIntensity(val);
+          if (editState.filterId === 'original') {
+            setEditState((prev) => ({ ...prev, filterIntensity: val }));
+          }
+        }}
         onInstallPWA={handleInstallClick}
       />
 

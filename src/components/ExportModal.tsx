@@ -32,8 +32,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   crop,
   onClose,
 }) => {
-  const [format, setFormat] = useState<ExportFormat>('image/jpeg');
-  const [quality, setQuality] = useState(92);
+  const [format, setFormat] = useState<ExportFormat>('image/png');
+  const [quality, setQuality] = useState(100);
   const [isExporting, setIsExporting] = useState(false);
 
   const dims = useMemo(() => {
@@ -162,7 +162,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
           </div>
 
-          {format !== 'image/png' && (
+          {format === 'image/png' ? (
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Najvišja kakovost brez izgube detajlov.
+            </p>
+          ) : (
             <div className="flex flex-col gap-1">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-zinc-600 dark:text-zinc-300">Kakovost</span>

@@ -422,7 +422,7 @@ export function renderExportCanvas(
   adjustments: Adjustments
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
-  drawTransformedImage(canvas, source, crop, { applyCrop: true, maxDim: 4096 });
+  drawTransformedImage(canvas, source, crop, { applyCrop: true, maxDim: 8192 });
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) {
     const recipe = filter?.recipe ?? EMPTY_RECIPE;
