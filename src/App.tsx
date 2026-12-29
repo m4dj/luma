@@ -581,11 +581,20 @@ export default function App() {
               className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-black/10 dark:ring-white/15"
             />
             <span className="flex flex-col items-start leading-none whitespace-nowrap">
-              <span className="luma-wordmark text-[16px] font-bold tracking-tight">
-                Luma
+              <span className="text-[16px] font-bold tracking-tight" aria-label="Luma">
+                {['L', 'u', 'm', 'a'].map((ch, idx) => (
+                  <span
+                    key={ch}
+                    className="luma-letter"
+                    style={{ animationDelay: `${idx * 0.42}s` }}
+                    aria-hidden="true"
+                  >
+                    {ch}
+                  </span>
+                ))}
               </span>
               <span className="mt-0.5 text-[9.5px] font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
-                by m4dj
+                by m4dj <span className="opacity-65 font-mono">· 1.0</span>
               </span>
             </span>
           </button>

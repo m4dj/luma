@@ -74,6 +74,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const rafRef = useRef<number | null>(null);
 
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [stageBox, setStageBox] = useState({ width: 0, height: 0 });
   const [stageAspect, setStageAspect] = useState(4 / 3);
   // 0 = tucked cleanly at the left edge (100% edited image visible)
   const [splitPos, setSplitPos] = useState(0);
@@ -97,6 +98,30 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       setSplitPos(0);
     }
   }, [hasColorEdits, splitPos]);
+
+  // Measure available canvas stage area so photos always fill maximum space cleanly
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateSize = () => {
+      const style = window.getComputedStyle(el);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const width = Math.max(0, el.clientWidth - padX);
+      const height = Math.max(0, el.clientHeight - padY);
+      setStageBox((prev) =>
+        Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5
+          ? prev
+          : { width, height }
+      );
+    };
+
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const renderBaseAndEdited = useCallback(() => {
     if (!sourceImage || !originalCanvasRef.current || !editedCanvasRef.current) return;
@@ -355,13 +380,33 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   // Keep the handle grabbable right inside the image bounds when tucked at 0% or 100%
   const handleLeftStyle = `clamp(20px, ${splitPos}%, calc(100% - 20px))`;
 
+  // Exact pixel dimensions fitted inside containerRef preserving aspect ratio
+  let fittedStyle: React.CSSProperties | undefined;
+  if (canvasSize.width > 0 && canvasSize.height > 0 && stageBox.width > 0 && stageBox.height > 0) {
+    const imgAspect = canvasSize.width / canvasSize.height;
+    const boxAspect = stageBox.width / stageBox.height;
+    if (imgAspect > boxAspect) {
+      fittedStyle = {
+        width: `${stageBox.width}px`,
+        height: `${stageBox.width / imgAspect}px`,
+      };
+    } else {
+      fittedStyle = {
+        width: `${stageBox.height * imgAspect}px`,
+        height: `${stageBox.height}px`,
+      };
+    }
+  } else if (canvasSize.width > 0 && canvasSize.height > 0) {
+    fittedStyle = { aspectRatio: `${canvasSize.width} / ${canvasSize.height}` };
+  }
+
   return (
     <div
       ref={containerRef}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className="relative flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden p-3 sm:p-6 lg:p-8 select-none"
+      className="relative flex flex-1 min-h-0 w-full items-center justify-center overflow-hidden p-1.5 sm:p-4 lg:p-6 select-none"
     >
       {!sourceImage ? (
         <button
@@ -379,24 +424,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ) : (
         <div
           ref={frameRef}
-          className="relative flex items-center justify-center max-h-full max-w-full overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
-          style={
-            canvasSize.width > 0 && canvasSize.height > 0
-              ? { aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }
-              : undefined
-          }
+          className="relative overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
+          style={fittedStyle}
         >
           {/* Edited output canvas */}
           <canvas
             ref={editedCanvasRef}
-            className="block max-h-[calc(100dvh-19.5rem)] lg:max-h-[calc(100dvh-6.5rem)] max-w-full h-auto w-auto object-contain"
+            className="block h-full w-full"
             style={{ opacity: showOriginalFull ? 0 : 1 }}
           />
 
           {/* Original canvas layer (full when holding compare icon, clipped during split drag) */}
           <canvas
             ref={originalCanvasRef}
-            className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+            className="pointer-events-none absolute inset-0 h-full w-full"
             style={{
               opacity: showOriginalFull || isSplitOpen ? 1 : 0,
               clipPath: isSplitOpen ? `inset(0 ${100 - splitPos}% 0 0)` : undefined,

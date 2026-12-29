@@ -110,54 +110,52 @@ input[type="range"].studio-slider:active::-moz-range-thumb {
   padding-top: max(0px, env(safe-area-inset-top));
 }
 
-/* Gentle optical light-sweep effect across the Luma wordmark */
-@keyframes luma-light-sweep {
-  0%, 14% {
-    background-position: 180% center;
+/* Slow letter-by-letter luminous optical glow across L → u → m → a */
+@keyframes luma-letter-glow-light {
+  0%, 100% {
+    color: #141417;
+    text-shadow: 0 0 0 transparent;
   }
-  52% {
-    background-position: -80% center;
+  12% {
+    color: #E8722B;
+    text-shadow: 0 0 10px rgba(232, 114, 43, 0.45);
   }
-  100% {
-    background-position: -80% center;
+  26% {
+    color: #141417;
+    text-shadow: 0 0 0 transparent;
   }
 }
 
-.luma-wordmark {
-  background-image: linear-gradient(
-    112deg,
-    #141417 0%,
-    #141417 38%,
-    #E8722B 49%,
-    #F7B176 52%,
-    #141417 62%,
-    #141417 100%
-  );
-  background-size: 260% 100%;
-  background-position: 180% center;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: luma-light-sweep 6.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+@keyframes luma-letter-glow-dark {
+  0%, 100% {
+    color: #F4F4F5;
+    text-shadow: 0 0 0 transparent;
+  }
+  12% {
+    color: #FFBA7A;
+    text-shadow: 0 0 12px rgba(232, 114, 43, 0.72), 0 0 4px rgba(255, 224, 184, 0.6);
+  }
+  26% {
+    color: #F4F4F5;
+    text-shadow: 0 0 0 transparent;
+  }
 }
 
-.dark .luma-wordmark {
-  background-image: linear-gradient(
-    112deg,
-    #F4F4F5 0%,
-    #F4F4F5 38%,
-    #F4A261 48%,
-    #FFFFFF 52%,
-    #F4F4F5 62%,
-    #F4F4F5 100%
-  );
+.luma-letter {
+  display: inline-block;
+  color: #141417;
+  animation: luma-letter-glow-light 5.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.dark .luma-letter {
+  color: #F4F4F5;
+  animation-name: luma-letter-glow-dark;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .luma-wordmark {
+  .luma-letter {
     animation: none;
-    background-position: 0% center;
-    color: inherit;
+    text-shadow: none;
   }
   * {
     animation-duration: 0.01ms !important;
