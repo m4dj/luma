@@ -36,6 +36,8 @@ export interface FilterPreset {
   isOriginal?: boolean;
   /** True for user-created presets */
   isCustom?: boolean;
+  /** Optional per-filter starting intensity (10 to 100). When omitted, uses global default. */
+  defaultIntensity?: number;
   recipe: FilterRecipe;
 }
 

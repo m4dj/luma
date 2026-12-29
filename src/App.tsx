@@ -337,15 +337,26 @@ export default function App() {
   const handleSelectFilter = (id: string) => {
     if (id === editState.filterId) return;
     pushHistory(editState);
+    const nextPreset = filters.find((f) => f.id === id);
+    const prevPreset = filters.find((f) => f.id === editState.filterId);
+    const nextCustomStart =
+      nextPreset && !nextPreset.isOriginal && typeof nextPreset.defaultIntensity === 'number'
+        ? nextPreset.defaultIntensity
+        : undefined;
+    const prevHadCustomStart =
+      prevPreset && !prevPreset.isOriginal && typeof prevPreset.defaultIntensity === 'number';
+
     setEditState((prev) => ({
       ...prev,
       filterId: id,
       filterIntensity:
         id === 'original'
           ? defaultFilterIntensity
-          : prev.filterId === 'original'
-            ? defaultFilterIntensity
-            : prev.filterIntensity,
+          : nextCustomStart !== undefined
+            ? nextCustomStart
+            : prev.filterId === 'original' || prevHadCustomStart
+              ? defaultFilterIntensity
+              : prev.filterIntensity,
     }));
     setShowOriginal(false);
   };
@@ -491,6 +502,20 @@ export default function App() {
 
   const handleRenameFilter = (id: string, newName: string) => {
     setFilters((prev) => prev.map((f) => (f.id === id ? { ...f, name: newName } : f)));
+  };
+
+  const handleFilterDefaultIntensityChange = (id: string, value: number | undefined) => {
+    const normalized =
+      typeof value === 'number' ? Math.max(10, Math.min(100, Math.round(value))) : undefined;
+    setFilters((prev) =>
+      prev.map((f) => (f.id === id ? { ...f, defaultIntensity: normalized } : f))
+    );
+    if (editState.filterId === id) {
+      setEditState((prev) => ({
+        ...prev,
+        filterIntensity: normalized ?? defaultFilterIntensity,
+      }));
+    }
   };
 
   const handleDeleteCustomFilter = (id: string) => {
@@ -747,7 +772,11 @@ export default function App() {
                 filters={filters}
                 activeFilterId={editState.filterId}
                 filterIntensity={editState.filterIntensity}
-                defaultIntensity={defaultFilterIntensity}
+                defaultIntensity={
+                  activeFilter && !activeFilter.isOriginal
+                    ? (activeFilter.defaultIntensity ?? defaultFilterIntensity)
+                    : defaultFilterIntensity
+                }
                 thumbnails={thumbnails}
                 onSelectFilter={handleSelectFilter}
                 onIntensityChange={handleIntensityChange}
@@ -860,6 +889,7 @@ export default function App() {
         onToggleEnabled={handleToggleFilterEnabled}
         onMoveFilter={handleMoveFilter}
         onRenameFilter={handleRenameFilter}
+        onSetFilterDefaultIntensity={handleFilterDefaultIntensityChange}
         onDeleteCustom={handleDeleteCustomFilter}
         onSaveCurrentAsFilter={handleSaveCurrentAsFilter}
         onResetDefaults={handleResetFiltersDefault}

@@ -27,10 +27,19 @@ export function loadStoredFilters(): FilterPreset[] {
           typeof item.recipe.brightness === 'number'
       )
       .map((item) => {
+        const sanitizedIntensity =
+          typeof item.defaultIntensity === 'number' &&
+          Number.isFinite(item.defaultIntensity) &&
+          item.defaultIntensity >= 10 &&
+          item.defaultIntensity <= 100
+            ? Math.round(item.defaultIntensity)
+            : undefined;
+
         if (!item.isCustom && defaultById.has(item.id)) {
           const def = defaultById.get(item.id)!;
           return {
             ...item,
+            defaultIntensity: sanitizedIntensity,
             recipe: {
               ...def.recipe,
               shadowTint: [...def.recipe.shadowTint] as [number, number, number],
@@ -38,7 +47,10 @@ export function loadStoredFilters(): FilterPreset[] {
             },
           };
         }
-        return item;
+        return {
+          ...item,
+          defaultIntensity: sanitizedIntensity,
+        };
       });
 
     const existingIds = new Set(valid.map((f) => f.id));

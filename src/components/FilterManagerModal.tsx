@@ -24,6 +24,7 @@ interface FilterManagerModalProps {
   onToggleEnabled: (id: string) => void;
   onMoveFilter: (id: string, direction: 'up' | 'down') => void;
   onRenameFilter: (id: string, newName: string) => void;
+  onSetFilterDefaultIntensity: (id: string, value: number | undefined) => void;
   onDeleteCustom: (id: string) => void;
   onSaveCurrentAsFilter: (name: string) => void;
   onResetDefaults: () => void;
@@ -40,12 +41,14 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
   onToggleEnabled,
   onMoveFilter,
   onRenameFilter,
+  onSetFilterDefaultIntensity,
   onDeleteCustom,
   onSaveCurrentAsFilter,
   onResetDefaults,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [expandedIntensityId, setExpandedIntensityId] = useState<string | null>(null);
   const [newFilterName, setNewFilterName] = useState('');
 
   if (!isOpen) return null;
@@ -54,6 +57,7 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
   const enabledCount = editableFilters.filter((f) => f.enabled).length;
 
   const beginRename = (preset: FilterPreset) => {
+    setExpandedIntensityId(null);
     setEditingId(preset.id);
     setEditingName(preset.name);
   };
@@ -115,13 +119,14 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
             const isFirst = index === 0;
             const isLast = index === editableFilters.length - 1;
             const isEditing = editingId === preset.id;
+            const isIntensityOpen = expandedIntensityId === preset.id && !isEditing;
+            const hasCustomIntensity = typeof preset.defaultIntensity === 'number';
+            const effectiveStart = preset.defaultIntensity ?? defaultIntensity;
             const thumb = thumbnails[preset.id];
 
             return (
-              <div
-                key={preset.id}
-                className="flex items-center gap-2.5 py-2.5 px-2 transition-opacity"
-              >
+              <div key={preset.id} className="transition-opacity">
+                <div className="flex items-center gap-2.5 py-2.5 px-2">
                 {/* Preview swatch */}
                 <div
                   className={`h-11 w-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-black/10 dark:ring-white/10 ${
@@ -172,12 +177,31 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
                       >
                         {preset.name}
                       </span>
-                      <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        {preset.isCustom ? 'Moj filter' : preset.enabled ? 'Prikazan' : 'Skrit'}
-                        {!preset.isCustom && preset.name !== preset.defaultName
-                          ? ` · privzeto: ${preset.defaultName}`
-                          : ''}
-                      </span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                        <span>
+                          {preset.isCustom ? 'Moj filter' : preset.enabled ? 'Prikazan' : 'Skrit'}
+                          {!preset.isCustom && preset.name !== preset.defaultName
+                            ? ` · ${preset.defaultName}`
+                            : ''}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedIntensityId((prev) =>
+                              prev === preset.id ? null : preset.id
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums transition-colors ${
+                            hasCustomIntensity || isIntensityOpen
+                              ? 'bg-[#E8722B]/12 text-[#E8722B] font-semibold'
+                              : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+                          }`}
+                          title="Nastavi začetno jakost samo za ta filter"
+                          aria-label={`Začetna jakost za ${preset.name}: ${effectiveStart}%`}
+                        >
+                          {effectiveStart}%
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -240,6 +264,51 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
                     )}
                   </div>
                 )}
+                </div>
+
+                {/* Inline per-filter starting intensity drawer */}
+                {isIntensityOpen && (
+                  <div className="mx-2 mb-2.5 rounded-xl border border-zinc-200/80 bg-zinc-50/90 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/70">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">
+                        Začetna jakost · {preset.name}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono tabular-nums font-semibold text-zinc-900 dark:text-zinc-100">
+                          {effectiveStart}%
+                        </span>
+                        {hasCustomIntensity && (
+                          <button
+                            type="button"
+                            onClick={() => onSetFilterDefaultIntensity(preset.id, undefined)}
+                            className="rounded-md bg-zinc-200/80 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-700 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 transition-colors"
+                            title={`Povrni na splošno vrednost (${defaultIntensity}%)`}
+                          >
+                            Splošno ({defaultIntensity}%)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={effectiveStart}
+                      onChange={(e) =>
+                        onSetFilterDefaultIntensity(preset.id, Number(e.target.value))
+                      }
+                      className="studio-slider mt-0.5"
+                      style={{
+                        backgroundImage: `linear-gradient(to right, #E8722B 0%, #E8722B ${((effectiveStart - 10) / 90) * 100}%, var(--slider-track) ${((effectiveStart - 10) / 90) * 100}%, var(--slider-track) 100%)`,
+                        backgroundSize: '100% 3px',
+                        backgroundPosition: 'center',
+                        backgroundRepeat: 'no-repeat',
+                      }}
+                      aria-label={`Začetna jakost za ${preset.name}`}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}
@@ -250,7 +319,7 @@ export const FilterManagerModal: React.FC<FilterManagerModalProps> = ({
           <div className="mb-3 flex flex-col gap-0.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                Začetna jakost ob odprtju filtra
+                Začetna jakost za vse filtre (privzeto)
               </span>
               <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
                 {defaultIntensity}%
