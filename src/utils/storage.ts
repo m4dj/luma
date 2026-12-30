@@ -2,13 +2,18 @@ import { DEFAULT_FILTERS, cloneFilterPresets } from '../data/defaultFilters';
 import { FilterPreset, ThemeMode } from '../types/editor';
 
 const FILTERS_STORAGE_KEY = 'm4dj_photo_editor_filters_v1';
+const FILTERS_ORDER_MIGRATION_KEY = 'luma_filters_order_v2';
 const THEME_STORAGE_KEY = 'm4dj_photo_editor_theme_v1';
 const DEFAULT_INTENSITY_STORAGE_KEY = 'luma_default_filter_intensity_v1';
+const RETIRED_BUILTIN_IDS = new Set(['glee', 'nature']);
 
 export function loadStoredFilters(): FilterPreset[] {
   try {
     const raw = localStorage.getItem(FILTERS_STORAGE_KEY);
-    if (!raw) return cloneFilterPresets(DEFAULT_FILTERS);
+    if (!raw) {
+      localStorage.setItem(FILTERS_ORDER_MIGRATION_KEY, '1');
+      return cloneFilterPresets(DEFAULT_FILTERS);
+    }
     const parsed = JSON.parse(raw) as FilterPreset[];
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return cloneFilterPresets(DEFAULT_FILTERS);
@@ -16,7 +21,7 @@ export function loadStoredFilters(): FilterPreset[] {
 
     const defaultById = new Map(DEFAULT_FILTERS.map((f) => [f.id, f]));
 
-    // Validate stored items and enrich built-in recipes with any newly added fields (e.g. shadows/highlights)
+    // Validate stored items, drop retired built-ins, and enrich built-in recipes with latest fields
     const valid = parsed
       .filter(
         (item) =>
@@ -24,7 +29,8 @@ export function loadStoredFilters(): FilterPreset[] {
           typeof item.id === 'string' &&
           typeof item.name === 'string' &&
           item.recipe &&
-          typeof item.recipe.brightness === 'number'
+          typeof item.recipe.brightness === 'number' &&
+          (item.isCustom || !RETIRED_BUILTIN_IDS.has(item.id))
       )
       .map((item) => {
         const sanitizedIntensity =
@@ -58,10 +64,25 @@ export function loadStoredFilters(): FilterPreset[] {
       DEFAULT_FILTERS.filter((f) => !f.isOriginal && !existingIds.has(f.id))
     );
 
-    const original = valid.find((f) => f.id === 'original') ?? cloneFilterPresets([DEFAULT_FILTERS[0]])[0];
+    const needsOrderMigration = localStorage.getItem(FILTERS_ORDER_MIGRATION_KEY) !== '1';
+    if (needsOrderMigration) {
+      localStorage.setItem(FILTERS_ORDER_MIGRATION_KEY, '1');
+      const byId = new Map(valid.map((f) => [f.id, f]));
+      const orderedBuiltins = DEFAULT_FILTERS.map((def) => {
+        const existing = byId.get(def.id);
+        if (existing) {
+          return def.isOriginal ? { ...existing, enabled: true, isOriginal: true } : existing;
+        }
+        return cloneFilterPresets([def])[0];
+      });
+      const customs = valid.filter((f) => f.isCustom);
+      return [...orderedBuiltins, ...customs];
+    }
+
+    const original =
+      valid.find((f) => f.id === 'original') ?? cloneFilterPresets([DEFAULT_FILTERS[0]])[0];
     const others = valid.filter((f) => f.id !== 'original');
 
-    // Place newly introduced enabled defaults (like Dramatic / Street) near the top while keeping user order intact
     const newEnabled = missingDefaults.filter((f) => f.enabled);
     const newHidden = missingDefaults.filter((f) => !f.enabled);
 
