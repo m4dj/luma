@@ -1,5 +1,17 @@
-import { Adjustments, CropState, FilterPreset, FilterRecipe } from '../types/editor';
-import { EMPTY_RECIPE } from '../data/defaultFilters';
+import { Adjustments, CropState, FilterPreset, FilterRecipe, FocusPoint } from '../types/editor';
+import { EMPTY_RECIPE, DEFAULT_FOCUS_POINT } from '../data/defaultFilters';
+
+const APERTURE_STOPS = [16, 11, 8, 5.6, 4, 2.8, 2.2, 2.0, 1.8, 1.6, 1.4];
+
+/**
+ * Maps slider intensity (0..100%) to authentic portrait lens aperture f-stops (f/16 .. f/1.4).
+ */
+export function intensityToApertureLabel(intensityPct: number): string {
+  const clamped = Math.max(0, Math.min(100, intensityPct));
+  const idx = Math.round((clamped / 100) * (APERTURE_STOPS.length - 1));
+  const f = APERTURE_STOPS[idx];
+  return Number.isInteger(f) ? `f/${f}` : `f/${f.toFixed(1)}`;
+}
 
 /**
  * Computes the uniform scale needed so a rotated rectangle of size (w, h)
@@ -51,6 +63,7 @@ export function combineRecipe(
     monochrome: recipe.monochrome * t,
     shadows: (recipe.shadows ?? 0) * t,
     highlights: (recipe.highlights ?? 0) * t,
+    backgroundBlur: (recipe.backgroundBlur ?? 0) * t,
     shadowTint: [
       recipe.shadowTint[0] * t,
       recipe.shadowTint[1] * t,
@@ -133,14 +146,122 @@ function applyClarity(data: Uint8ClampedArray, width: number, height: number, am
 }
 
 /**
- * Applies color grading, tonal adjustments, clarity, and vignette directly onto Canvas 2D pixels.
+ * Applies smooth, edge-bleed-free optical portrait bokeh centered on focusPoint.
+ * Uses hardware blur when supported with a downscale/upscale fallback for older WebKit builds.
+ */
+function applyPortraitBokeh(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  amount: number,
+  focusPoint: FocusPoint = DEFAULT_FOCUS_POINT
+): void {
+  if (amount <= 0.5 || width < 16 || height < 16) return;
+
+  const maxDim = Math.max(width, height);
+  // Downscale intermediate blur buffer for fast, creamy lens bokeh even on 4K–8K exports
+  const targetMax = Math.min(maxDim, Math.max(420, Math.min(1040, Math.round(maxDim * 0.36))));
+  const scale = targetMax / maxDim;
+  const bw = Math.max(8, Math.round(width * scale));
+  const bh = Math.max(8, Math.round(height * scale));
+  const blurRadius = Math.max(1.2, (amount / 100) * maxDim * 0.022 * scale);
+  const pad = Math.ceil(blurRadius * 2.2) + 2;
+
+  // 1. Padded source buffer with clamped edge strips so blur never bleeds dark borders inward
+  const padded = document.createElement('canvas');
+  padded.width = bw + pad * 2;
+  padded.height = bh + pad * 2;
+  const pctx = padded.getContext('2d');
+  if (!pctx) return;
+
+  pctx.imageSmoothingEnabled = true;
+  pctx.imageSmoothingQuality = 'high';
+  // Center image
+  pctx.drawImage(ctx.canvas, 0, 0, width, height, pad, pad, bw, bh);
+  // Clamped edge borders (top, bottom, left, right)
+  pctx.drawImage(ctx.canvas, 0, 0, width, 1, pad, 0, bw, pad);
+  pctx.drawImage(ctx.canvas, 0, height - 1, width, 1, pad, pad + bh, bw, pad);
+  pctx.drawImage(ctx.canvas, 0, 0, 1, height, 0, pad, pad, bh);
+  pctx.drawImage(ctx.canvas, width - 1, 0, 1, height, pad + bw, pad, pad, bh);
+  // Corner pixels
+  pctx.drawImage(ctx.canvas, 0, 0, 1, 1, 0, 0, pad, pad);
+  pctx.drawImage(ctx.canvas, width - 1, 0, 1, 1, pad + bw, 0, pad, pad);
+  pctx.drawImage(ctx.canvas, 0, height - 1, 1, 1, 0, pad + bh, pad, pad);
+  pctx.drawImage(ctx.canvas, width - 1, height - 1, 1, 1, pad + bw, pad + bh, pad, pad);
+
+  // 2. Blur pass
+  const blurred = document.createElement('canvas');
+  blurred.width = bw;
+  blurred.height = bh;
+  const bctx = blurred.getContext('2d');
+  if (!bctx) return;
+
+  bctx.imageSmoothingEnabled = true;
+  bctx.imageSmoothingQuality = 'high';
+  const supportsCssFilter = typeof bctx.filter === 'string';
+  if (supportsCssFilter) {
+    bctx.filter = `blur(${blurRadius.toFixed(1)}px)`;
+    bctx.drawImage(padded, pad, pad, bw, bh, 0, 0, bw, bh);
+    bctx.filter = 'none';
+  } else {
+    // Fallback multi-pass downscale/upscale smoothing
+    const tinyW = Math.max(4, Math.round(bw / Math.max(2, blurRadius * 0.65)));
+    const tinyH = Math.max(4, Math.round(bh / Math.max(2, blurRadius * 0.65)));
+    const tiny = document.createElement('canvas');
+    tiny.width = tinyW;
+    tiny.height = tinyH;
+    const tctx = tiny.getContext('2d');
+    if (!tctx) return;
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
+    tctx.drawImage(padded, pad, pad, bw, bh, 0, 0, tinyW, tinyH);
+    bctx.drawImage(tiny, 0, 0, tinyW, tinyH, 0, 0, bw, bh);
+  }
+
+  // 3. Apply elliptical subject focus mask (transparent center = sharp subject, opaque edges = creamy bokeh)
+  const fx = Math.max(0.05, Math.min(0.95, focusPoint.x)) * bw;
+  const fy = Math.max(0.05, Math.min(0.95, focusPoint.y)) * bh;
+  const isPortrait = bh >= bw;
+  // Slightly tighter sharp zone at stronger aperture (lower f-stop)
+  const tighten = 1 - (amount / 100) * 0.16;
+  const rx = (isPortrait ? 0.28 : 0.24) * bw * tighten;
+  const ry = (isPortrait ? 0.37 : 0.35) * bh * tighten;
+
+  bctx.save();
+  bctx.globalCompositeOperation = 'destination-in';
+  bctx.translate(fx, fy);
+  bctx.scale(1, ry / Math.max(1, rx));
+  const grad = bctx.createRadialGradient(0, 0, rx * 0.38, 0, 0, rx * 1.48);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  grad.addColorStop(0.28, 'rgba(0, 0, 0, 0.08)');
+  grad.addColorStop(0.56, 'rgba(0, 0, 0, 0.42)');
+  grad.addColorStop(0.82, 'rgba(0, 0, 0, 0.85)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+  bctx.fillStyle = grad;
+  // Cover entire canvas in transformed coordinates
+  const cover = Math.max(bw, bh) * 3;
+  bctx.fillRect(-cover, -cover, cover * 2, cover * 2);
+  bctx.restore();
+
+  // 4. Composite blurred background cleanly over sharp subject
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(blurred, 0, 0, bw, bh, 0, 0, width, height);
+  ctx.restore();
+}
+
+/**
+ * Applies color grading, tonal adjustments, clarity, vignette, and optional portrait bokeh onto Canvas 2D pixels.
  */
 export function applyColorPipeline(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  combined: FilterRecipe
+  combined: FilterRecipe,
+  focusPoint?: FocusPoint
 ): void {
+  const hasBlur = (combined.backgroundBlur ?? 0) > 0.5;
   const hasChange =
     Math.abs(combined.brightness) > 0.01 ||
     Math.abs(combined.contrast) > 0.01 ||
@@ -156,7 +277,9 @@ export function applyColorPipeline(
     combined.shadowTint.some((v) => Math.abs(v) > 0.001) ||
     combined.highlightTint.some((v) => Math.abs(v) > 0.001);
 
-  if (!hasChange) return;
+  if (!hasChange && !hasBlur) return;
+
+  if (hasChange) {
 
   const imgData = ctx.getImageData(0, 0, width, height);
   const data = imgData.data;
@@ -295,6 +418,12 @@ export function applyColorPipeline(
   }
 
   ctx.putImageData(imgData, 0, 0);
+  }
+
+  // 10. Optical Portrait Bokeh (composited after color grading so tones blend seamlessly)
+  if (hasBlur) {
+    applyPortraitBokeh(ctx, width, height, combined.backgroundBlur ?? 0, focusPoint);
+  }
 }
 
 /**
@@ -419,7 +548,8 @@ export function renderExportCanvas(
   crop: CropState,
   filter: FilterPreset | undefined,
   filterIntensity: number,
-  adjustments: Adjustments
+  adjustments: Adjustments,
+  focusPoint?: FocusPoint
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   drawTransformedImage(canvas, source, crop, { applyCrop: true, maxDim: 8192 });
@@ -427,7 +557,7 @@ export function renderExportCanvas(
   if (ctx) {
     const recipe = filter?.recipe ?? EMPTY_RECIPE;
     const combined = combineRecipe(recipe, filterIntensity, adjustments);
-    applyColorPipeline(ctx, canvas.width, canvas.height, combined);
+    applyColorPipeline(ctx, canvas.width, canvas.height, combined, focusPoint);
   }
   return canvas;
 }

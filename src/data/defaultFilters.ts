@@ -15,9 +15,12 @@ export const EMPTY_RECIPE: FilterRecipe = {
   monochrome: 0,
   shadows: 0,
   highlights: 0,
+  backgroundBlur: 0,
   shadowTint: [0, 0, 0],
   highlightTint: [0, 0, 0],
 };
+
+export const DEFAULT_FOCUS_POINT = { x: 0.5, y: 0.42 };
 
 export const DEFAULT_ADJUSTMENTS: Adjustments = {
   brightness: 0,
@@ -44,6 +47,7 @@ export const DEFAULT_EDIT_STATE: EditState = {
     ...DEFAULT_CROP,
     rect: { ...DEFAULT_CROP.rect },
   },
+  focusPoint: { ...DEFAULT_FOCUS_POINT },
 };
 
 export const DEFAULT_FILTERS: FilterPreset[] = [
@@ -54,6 +58,71 @@ export const DEFAULT_FILTERS: FilterPreset[] = [
     enabled: true,
     isOriginal: true,
     recipe: { ...EMPTY_RECIPE },
+  },
+  {
+    id: 'portrait',
+    name: 'Portret',
+    defaultName: 'Portret',
+    enabled: true,
+    defaultIntensity: 55,
+    recipe: {
+      brightness: 3,
+      contrast: 4,
+      saturation: -2,
+      vibrance: 10,
+      warmth: 8,
+      fade: 4,
+      clarity: 0,
+      vignette: 14,
+      monochrome: 0,
+      shadows: 14,
+      highlights: -8,
+      backgroundBlur: 100,
+      shadowTint: [-0.01, 0.005, 0.015],
+      highlightTint: [0.04, 0.02, -0.01],
+    },
+  },
+  {
+    id: 'nature',
+    name: 'Narava',
+    defaultName: 'Narava',
+    enabled: true,
+    recipe: {
+      brightness: 1,
+      contrast: 12,
+      saturation: 12,
+      vibrance: 28,
+      warmth: 2,
+      fade: 0,
+      clarity: 28,
+      vignette: 10,
+      monochrome: 0,
+      shadows: 14,
+      highlights: -22,
+      shadowTint: [-0.02, 0.01, 0.02],
+      highlightTint: [0.02, 0.02, -0.015],
+    },
+  },
+  {
+    id: 'golden-nature',
+    name: 'Zlata narava',
+    defaultName: 'Zlata narava',
+    enabled: true,
+    recipe: {
+      brightness: 3,
+      contrast: 14,
+      saturation: 10,
+      vibrance: 22,
+      warmth: 22,
+      fade: 3,
+      clarity: 18,
+      vignette: 14,
+      monochrome: 0,
+      shadows: 8,
+      highlights: -14,
+      shadowTint: [-0.03, 0.01, 0.035],
+      highlightTint: [0.08, 0.04, -0.05],
+    },
   },
   {
     id: 'dramatic',
@@ -265,6 +334,27 @@ export const DEFAULT_FILTERS: FilterPreset[] = [
       highlightTint: [-0.02, 0.02, 0.045],
     },
   },
+  {
+    id: 'soft-portrait',
+    name: 'Mehki portret',
+    defaultName: 'Mehki portret',
+    enabled: false,
+    recipe: {
+      brightness: 5,
+      contrast: -4,
+      saturation: -4,
+      vibrance: 12,
+      warmth: 10,
+      fade: 10,
+      clarity: 0,
+      vignette: 8,
+      monochrome: 0,
+      shadows: 22,
+      highlights: -10,
+      shadowTint: [0.015, 0.005, 0.01],
+      highlightTint: [0.05, 0.025, -0.02],
+    },
+  },
 ];
 
 export const SAMPLE_PHOTOS: SamplePhoto[] = [
@@ -308,5 +398,6 @@ export function cloneEditState(state: EditState): EditState {
       ...state.crop,
       rect: { ...state.crop.rect },
     },
+    focusPoint: state.focusPoint ? { ...state.focusPoint } : { ...DEFAULT_FOCUS_POINT },
   };
 }

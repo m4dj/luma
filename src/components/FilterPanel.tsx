@@ -1,6 +1,7 @@
 import React from 'react';
 import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { FilterPreset } from '../types/editor';
+import { intensityToApertureLabel } from '../utils/imageEngine';
 
 interface FilterPanelProps {
   filters: FilterPreset[];
@@ -26,6 +27,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   const visibleFilters = filters.filter((f) => f.enabled || f.isOriginal);
   const activeFilter = filters.find((f) => f.id === activeFilterId);
   const showIntensity = activeFilter && !activeFilter.isOriginal;
+  const isBokehFilter = Boolean(showIntensity && (activeFilter.recipe.backgroundBlur ?? 0) > 0);
+  const apertureLabel = isBokehFilter ? intensityToApertureLabel(filterIntensity) : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -33,13 +36,25 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
       <div className="flex flex-col gap-1 px-0.5">
         <div className="flex items-center justify-between text-xs">
           <span className="font-medium text-zinc-600 dark:text-zinc-300 truncate">
-            {showIntensity ? `Jakost · ${activeFilter.name}` : 'Izberi filter za prilagoditev jakosti'}
+            {showIntensity
+              ? isBokehFilter
+                ? 'Zaslonka · tapni osebo za fokus'
+                : `Jakost · ${activeFilter.name}`
+              : 'Izberi filter za prilagoditev jakosti'}
           </span>
           <div className="flex items-center gap-2 shrink-0">
             {showIntensity ? (
               <>
                 <span className="font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-                  {filterIntensity}%
+                  {apertureLabel ? (
+                    <>
+                      <span className="font-semibold text-[#E8722B]">{apertureLabel}</span>
+                      <span className="text-zinc-400 dark:text-zinc-500"> · </span>
+                      <span>{filterIntensity}%</span>
+                    </>
+                  ) : (
+                    `${filterIntensity}%`
+                  )}
                 </span>
                 {filterIntensity !== defaultIntensity && (
                   <button

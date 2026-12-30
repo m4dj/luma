@@ -21,6 +21,8 @@ export interface FilterRecipe {
   shadows?: number;
   /** -100 to 100 highlight recovery/boost adjustment */
   highlights?: number;
+  /** 0 to 100 optical portrait background bokeh strength */
+  backgroundBlur?: number;
   /** Per-channel shadow tint offsets (-0.3 to 0.3) */
   shadowTint: [number, number, number];
   /** Per-channel highlight tint offsets (-0.3 to 0.3) */
@@ -75,12 +77,20 @@ export interface CropState {
   aspectRatio: AspectRatioOption;
 }
 
+export interface FocusPoint {
+  /** Normalized 0..1 relative to displayed image */
+  x: number;
+  y: number;
+}
+
 export interface EditState {
   filterId: string;
   /** 0 to 100 */
   filterIntensity: number;
   adjustments: Adjustments;
   crop: CropState;
+  /** Subject focus center for Portrait bokeh */
+  focusPoint?: FocusPoint;
 }
 
 export type ToolTab = 'filters' | 'adjust' | 'crop';

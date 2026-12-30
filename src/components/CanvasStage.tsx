@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Columns2, ImagePlus, MoveHorizontal, Upload } from 'lucide-react';
-import { Adjustments, CropRect, CropState, FilterPreset, ToolTab } from '../types/editor';
-import { EMPTY_RECIPE } from '../data/defaultFilters';
+import { Adjustments, CropRect, CropState, FilterPreset, FocusPoint, ToolTab } from '../types/editor';
+import { DEFAULT_FOCUS_POINT, EMPTY_RECIPE } from '../data/defaultFilters';
 import {
   applyColorPipeline,
   combineRecipe,
@@ -15,11 +15,13 @@ interface CanvasStageProps {
   filterIntensity: number;
   adjustments: Adjustments;
   crop: CropState;
+  focusPoint?: FocusPoint;
   activeTab: ToolTab;
   hasColorEdits: boolean;
   showOriginal: boolean;
   onHoldOriginalChange: (active: boolean) => void;
   onCropRectChange: (rect: CropRect) => void;
+  onFocusPointChange?: (pt: FocusPoint) => void;
   onFileDrop: (file: File) => void;
   onQuickOpenUpload: () => void;
 }
@@ -61,11 +63,13 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   filterIntensity,
   adjustments,
   crop,
+  focusPoint,
   activeTab,
   hasColorEdits,
   showOriginal,
   onHoldOriginalChange,
   onCropRectChange,
+  onFocusPointChange,
   onFileDrop,
   onQuickOpenUpload,
 }) => {
@@ -84,7 +88,15 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const [splitPos, setSplitPos] = useState(0);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  // Incremented to replay the Xiaomi-style fading focus ring on tap or entering Portrait mode
+  const [focusPulseKey, setFocusPulseKey] = useState(0);
+  const [showFocusRing, setShowFocusRing] = useState(false);
+  const focusTimerRef = useRef<number | null>(null);
   const splitDragMovedRef = useRef(false);
+  const effectiveFocus = focusPoint ?? DEFAULT_FOCUS_POINT;
+  const isBokehActive = Boolean(
+    activeFilter && !activeFilter.isOriginal && (activeFilter.recipe.backgroundBlur ?? 0) > 0
+  );
   const cropDragRef = useRef<{
     handle: DragHandle;
     startX: number;
@@ -166,7 +178,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         editCtx.drawImage(base, 0, 0);
         const recipe = activeFilter?.recipe ?? EMPTY_RECIPE;
         const combined = combineRecipe(recipe, filterIntensity, adjustments);
-        applyColorPipeline(editCtx, w, h, combined);
+        applyColorPipeline(editCtx, w, h, combined, effectiveFocus);
       }
 
       if (!isHqPass) {
@@ -179,8 +191,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         setCanvasSize({ width: w, height: h });
       }
     },
-    [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments]
+    [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments, effectiveFocus]
   );
+
+  // Flash focus ring briefly when user selects Portrait bokeh filter
+  const triggerFocusPulse = useCallback(() => {
+    if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+    setShowFocusRing(true);
+    setFocusPulseKey((k) => k + 1);
+    focusTimerRef.current = window.setTimeout(() => {
+      setShowFocusRing(false);
+    }, 1400);
+  }, []);
+
+  useEffect(() => {
+    if (isBokehActive && !isCropView && sourceImage) {
+      triggerFocusPulse();
+    } else {
+      setShowFocusRing(false);
+    }
+    return () => {
+      if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+    };
+  }, [isBokehActive, isCropView, sourceImage, triggerFocusPulse]);
 
   useEffect(() => {
     let cancelled = false;
@@ -474,6 +507,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
           }}
           onPointerCancel={() => onHoldOriginalChange(false)}
           onPointerLeave={() => onHoldOriginalChange(false)}
+          onClick={(e) => e.stopPropagation()}
           aria-label="Drži za prikaz originala"
           title="Drži za prikaz originala"
           className={`absolute bottom-2.5 right-2.5 sm:bottom-3.5 sm:right-3.5 z-30 flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full shadow-md backdrop-blur-md transition-all duration-150 select-none touch-none ${
@@ -513,7 +547,19 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
       ) : (
         <div
           ref={frameRef}
-          className="relative overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)]"
+          onClick={(e) => {
+            if (!isBokehActive || isCropView || showOriginal || !onFocusPointChange) return;
+            const frame = frameRef.current;
+            if (!frame) return;
+            const bounds = frame.getBoundingClientRect();
+            const nx = Math.max(0.05, Math.min(0.95, (e.clientX - bounds.left) / Math.max(1, bounds.width)));
+            const ny = Math.max(0.05, Math.min(0.95, (e.clientY - bounds.top) / Math.max(1, bounds.height)));
+            onFocusPointChange({ x: nx, y: ny });
+            triggerFocusPulse();
+          }}
+          className={`relative overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)] ${
+            isBokehActive && !isCropView && !showOriginal ? 'cursor-crosshair' : ''
+          }`}
           style={fittedStyle}
         >
           {/* Edited output canvas */}
@@ -532,6 +578,20 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
               clipPath: isSplitOpen ? `inset(0 ${100 - splitPos}% 0 0)` : undefined,
             }}
           />
+
+          {/* Xiaomi-style fading tap-to-focus ring for Portrait bokeh */}
+          {showFocusRing && isBokehActive && !isCropView && !showOriginalFull && (
+            <div
+              key={focusPulseKey}
+              className="focus-ring-fade pointer-events-none absolute z-20 h-16 w-16 rounded-full border-2 border-[#E8722B] shadow-[0_0_12px_rgba(0,0,0,0.45)]"
+              style={{
+                left: `${effectiveFocus.x * 100}%`,
+                top: `${effectiveFocus.y * 100}%`,
+              }}
+            >
+              <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E8722B]" />
+            </div>
+          )}
 
           {/* Original label when holding the compare icon */}
           {showOriginalFull && (

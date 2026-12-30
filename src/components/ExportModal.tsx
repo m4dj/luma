@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Share2, X } from 'lucide-react';
-import { Adjustments, CropState, FilterPreset } from '../types/editor';
+import { Adjustments, CropState, FilterPreset, FocusPoint } from '../types/editor';
 import { getOutputDimensions, renderExportCanvas } from '../utils/imageEngine';
 import { ExifMetadata, injectExifIntoJpegBlob } from '../utils/exif';
 
@@ -15,6 +15,7 @@ interface ExportModalProps {
   filterIntensity: number;
   adjustments: Adjustments;
   crop: CropState;
+  focusPoint?: FocusPoint;
   onClose: () => void;
 }
 
@@ -40,6 +41,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   filterIntensity,
   adjustments,
   crop,
+  focusPoint,
   onClose,
 }) => {
   const [format, setFormat] = useState<ExportFormat>('image/jpeg');
@@ -70,7 +72,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   useEffect(() => {
     exportCanvasRef.current = null;
     readyBlobRef.current = null;
-  }, [sourceImage, activeFilter, filterIntensity, adjustments, crop]);
+  }, [sourceImage, activeFilter, filterIntensity, adjustments, crop, focusPoint]);
 
   const blobKey = `${format}:${format === 'image/png' ? 'lossless' : quality}:${
     format === 'image/jpeg' && preserveExif && sourceExif ? 'exif' : 'noexif'
@@ -84,7 +86,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         crop,
         activeFilter,
         filterIntensity,
-        adjustments
+        adjustments,
+        focusPoint
       );
     }
     return exportCanvasRef.current;
@@ -141,7 +144,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, sourceImage, blobKey, activeFilter, filterIntensity, adjustments, crop]);
+  }, [isOpen, sourceImage, blobKey, activeFilter, filterIntensity, adjustments, crop, focusPoint]);
 
   if (!isOpen || !sourceImage) return null;
 

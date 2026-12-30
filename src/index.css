@@ -205,10 +205,35 @@ input[type="range"].studio-slider:active::-moz-range-thumb {
   animation-name: intensity-chip-hint-dark;
 }
 
+/* Xiaomi-style fading focus ring when tapping subject in Portrait mode */
+@keyframes focus-ring-fade {
+  0% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.95;
+  }
+  72% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(0.96);
+    opacity: 0;
+  }
+}
+
+.focus-ring-fade {
+  animation: focus-ring-fade 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .luma-letter,
   .install-arrow-pulse,
-  .intensity-chip-hint {
+  .intensity-chip-hint,
+  .focus-ring-fade {
     animation: none;
     text-shadow: none;
   }

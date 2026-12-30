@@ -20,6 +20,7 @@ import {
   CropRect,
   EditState,
   FilterPreset,
+  FocusPoint,
   LoadedImageInfo,
   SamplePhoto,
   ThemeMode,
@@ -728,11 +729,15 @@ export default function App() {
             filterIntensity={editState.filterIntensity}
             adjustments={editState.adjustments}
             crop={editState.crop}
+            focusPoint={editState.focusPoint}
             activeTab={activeTab}
             hasColorEdits={hasColorEdits}
             showOriginal={showOriginal}
             onHoldOriginalChange={setShowOriginal}
             onCropRectChange={handleCropRectChange}
+            onFocusPointChange={(pt: FocusPoint) =>
+              setEditState((prev) => ({ ...prev, focusPoint: pt }))
+            }
             onFileDrop={loadFile}
             onQuickOpenUpload={openGallery}
           />
@@ -913,6 +918,7 @@ export default function App() {
         filterIntensity={editState.filterIntensity}
         adjustments={editState.adjustments}
         crop={editState.crop}
+        focusPoint={editState.focusPoint}
         onClose={() => setIsExportOpen(false)}
       />
 
