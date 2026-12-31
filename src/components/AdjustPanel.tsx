@@ -34,6 +34,7 @@ const ADJUST_TOOLS: AdjustToolDef[] = [
 
 interface AdjustPanelProps {
   adjustments: Adjustments;
+  isAutoActive: boolean;
   onChange: (key: AdjustKey, value: number) => void;
   onAutoStudio: () => void;
   onResetAll: () => void;
@@ -62,6 +63,7 @@ function getSliderFillStyle(value: number, min: number, max: number): React.CSSP
 
 export const AdjustPanel: React.FC<AdjustPanelProps> = ({
   adjustments,
+  isAutoActive,
   onChange,
   onAutoStudio,
   onResetAll,
@@ -99,11 +101,20 @@ export const AdjustPanel: React.FC<AdjustPanelProps> = ({
           <button
             type="button"
             onClick={onAutoStudio}
-            className="flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-[#E8722B]/12 px-2.5 text-[11px] font-semibold text-[#E8722B] hover:bg-[#E8722B]/20 active:scale-[0.98] transition-all whitespace-nowrap"
-            title="Samodejno uravnovesi svetlobo, sence, kontrast in barve"
+            aria-pressed={isAutoActive}
+            className={`flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold active:scale-[0.98] transition-all whitespace-nowrap ${
+              isAutoActive
+                ? 'bg-[#E8722B] text-white shadow-sm hover:bg-[#D4611D]'
+                : 'bg-[#E8722B]/12 text-[#E8722B] hover:bg-[#E8722B]/20'
+            }`}
+            title={
+              isAutoActive
+                ? 'Izklopi AI in izniči prilagoditve'
+                : 'Samodejno uravnovesi svetlobo, sence, kontrast in barve'
+            }
           >
             <Wand2 className="h-3.5 w-3.5" strokeWidth={2} />
-            Avto Studio
+            AI
           </button>
         </div>
 
@@ -154,16 +165,25 @@ export const AdjustPanel: React.FC<AdjustPanelProps> = ({
         </div>
       </div>
 
-      {/* Desktop full stacked inspector sliders with one-tap Auto Studio button */}
+      {/* Desktop full stacked inspector sliders with one-tap AI toggle */}
       <div className="hidden lg:flex flex-col gap-3.5">
         <button
           type="button"
           onClick={onAutoStudio}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#E8722B]/12 text-xs font-semibold text-[#E8722B] hover:bg-[#E8722B]/20 active:scale-[0.99] transition-all"
-          title="Samodejno uravnovesi svetlobo, sence, kontrast in barve (brez prenosa)"
+          aria-pressed={isAutoActive}
+          className={`flex h-10 w-full items-center justify-center gap-2 rounded-xl text-xs font-semibold active:scale-[0.99] transition-all ${
+            isAutoActive
+              ? 'bg-[#E8722B] text-white shadow-sm hover:bg-[#D4611D]'
+              : 'bg-[#E8722B]/12 text-[#E8722B] hover:bg-[#E8722B]/20'
+          }`}
+          title={
+            isAutoActive
+              ? 'Izklopi AI in izniči prilagoditve'
+              : 'Samodejno uravnovesi svetlobo, sence, kontrast in barve (brez prenosa)'
+          }
         >
           <Wand2 className="h-4 w-4" strokeWidth={2} />
-          Avto Studio (en klik)
+          AI
         </button>
 
         {ADJUST_TOOLS.map((tool) => {

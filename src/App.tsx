@@ -134,6 +134,7 @@ export default function App() {
     null
   );
   const [aiPortraitStatus, setAiPortraitStatus] = useState<PortraitAiStatus>('idle');
+  const [isAutoStudioOn, setIsAutoStudioOn] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -326,6 +327,7 @@ export default function App() {
       setAiMaskEntry(null);
       attemptedAiKeyRef.current = null;
       setAiPortraitStatus('idle');
+      setIsAutoStudioOn(false);
       extractExifFromFile(file).then((meta) => {
         if (objectUrlRef.current === url) {
           setSourceExif(meta);
@@ -355,6 +357,7 @@ export default function App() {
     setAiMaskEntry(null);
     attemptedAiKeyRef.current = null;
     setAiPortraitStatus('idle');
+    setIsAutoStudioOn(false);
     setEditState(cloneEditState(DEFAULT_EDIT_STATE));
     setPast([]);
     setFuture([]);
@@ -511,18 +514,34 @@ export default function App() {
       ...prev,
       adjustments: { ...DEFAULT_ADJUSTMENTS },
     }));
+    setIsAutoStudioOn(false);
   };
+
+  const hasAdjustChanges = Object.values(editState.adjustments).some((v) => v !== 0);
+  const isAutoAdjustActive = isAutoStudioOn && hasAdjustChanges;
 
   const handleAutoStudio = () => {
     if (!sourceImage) return;
+    if (isAutoAdjustActive) {
+      pushHistory(editState);
+      setEditState((prev) => ({
+        ...prev,
+        adjustments: { ...DEFAULT_ADJUSTMENTS },
+      }));
+      setIsAutoStudioOn(false);
+      setShowOriginal(false);
+      showToast('AI izklopljen.');
+      return;
+    }
     const autoAdjust = analyzeAutoStudio(sourceImage, editState.crop);
     pushHistory(editState);
     setEditState((prev) => ({
       ...prev,
       adjustments: autoAdjust,
     }));
+    setIsAutoStudioOn(true);
     setShowOriginal(false);
-    showToast('Avto Studio uveljavljen.');
+    showToast('AI uveljavljen.');
   };
 
   // Crop & Straighten
@@ -938,6 +957,7 @@ export default function App() {
             {activeTab === 'adjust' && (
               <AdjustPanel
                 adjustments={editState.adjustments}
+                isAutoActive={isAutoAdjustActive}
                 onChange={handleAdjustChange}
                 onResetAll={handleResetAdjustments}
                 onAutoStudio={handleAutoStudio}
