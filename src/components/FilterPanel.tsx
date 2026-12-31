@@ -3,12 +3,22 @@ import { RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { FilterPreset } from '../types/editor';
 import { intensityToApertureLabel } from '../utils/imageEngine';
 
+export type PortraitAiStatus =
+  | 'idle'
+  | 'needs-download'
+  | 'loading'
+  | 'ready'
+  | 'no-person'
+  | 'error';
+
 interface FilterPanelProps {
   filters: FilterPreset[];
   activeFilterId: string;
   filterIntensity: number;
   defaultIntensity: number;
   thumbnails: Record<string, string>;
+  portraitAiStatus?: PortraitAiStatus;
+  onRequestAiDownload?: () => void;
   onSelectFilter: (id: string) => void;
   onIntensityChange: (value: number) => void;
   onOpenManager: () => void;
@@ -20,6 +30,8 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   filterIntensity,
   defaultIntensity,
   thumbnails,
+  portraitAiStatus = 'idle',
+  onRequestAiDownload,
   onSelectFilter,
   onIntensityChange,
   onOpenManager,
@@ -30,18 +42,41 @@ export const FilterPanel: React.FC<FilterPanelProps> = ({
   const isBokehFilter = Boolean(showIntensity && (activeFilter.recipe.backgroundBlur ?? 0) > 0);
   const apertureLabel = isBokehFilter ? intensityToApertureLabel(filterIntensity) : null;
 
+  const portraitLabel =
+    portraitAiStatus === 'loading'
+      ? 'AI zaznava osebe …'
+      : portraitAiStatus === 'ready'
+        ? 'AI zaznava osebe'
+        : portraitAiStatus === 'no-person'
+          ? 'Oseba ni zaznana · ročni fokus'
+          : 'Zaslonka · tapni za fokus';
+
   return (
     <div className="flex flex-col gap-3">
       {/* Intensity slider (Xiaomi Gallery style, shown when a filter is active) */}
       <div className="flex flex-col gap-1 px-0.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-medium text-zinc-600 dark:text-zinc-300 truncate">
-            {showIntensity
-              ? isBokehFilter
-                ? 'Zaslonka · tapni osebo za fokus'
-                : `Jakost · ${activeFilter.name}`
-              : 'Izberi filter za prilagoditev jakosti'}
-          </span>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="font-medium text-zinc-600 dark:text-zinc-300 truncate">
+              {showIntensity
+                ? isBokehFilter
+                  ? portraitLabel
+                  : `Jakost · ${activeFilter.name}`
+                : 'Izberi filter za prilagoditev jakosti'}
+            </span>
+            {isBokehFilter &&
+              (portraitAiStatus === 'needs-download' || portraitAiStatus === 'error') &&
+              onRequestAiDownload && (
+                <button
+                  type="button"
+                  onClick={onRequestAiDownload}
+                  className="shrink-0 rounded-md bg-[#E8722B]/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-[#E8722B] hover:bg-[#E8722B]/20 transition-colors whitespace-nowrap"
+                  title="Prenesi brezplačen AI model (pribl. 2–3 MB) za natančno zaznavo osebe"
+                >
+                  AI
+                </button>
+              )}
+          </div>
           <div className="flex items-center gap-2 shrink-0">
             {showIntensity ? (
               <>

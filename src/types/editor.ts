@@ -48,6 +48,12 @@ export interface Adjustments {
   brightness: number;
   /** -100 to 100 */
   contrast: number;
+  /** -100 to 100 shadow lift/depth */
+  shadows: number;
+  /** -100 to 100 highlight recovery/boost */
+  highlights: number;
+  /** 0 to 100 local micro-contrast / sharpness */
+  clarity: number;
   /** -100 to 100 */
   saturation: number;
   /** -100 to 100 */

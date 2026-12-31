@@ -16,6 +16,7 @@ interface CanvasStageProps {
   adjustments: Adjustments;
   crop: CropState;
   focusPoint?: FocusPoint;
+  aiBackgroundMask?: HTMLCanvasElement | null;
   activeTab: ToolTab;
   hasColorEdits: boolean;
   showOriginal: boolean;
@@ -64,6 +65,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   adjustments,
   crop,
   focusPoint,
+  aiBackgroundMask,
   activeTab,
   hasColorEdits,
   showOriginal,
@@ -97,6 +99,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   const isBokehActive = Boolean(
     activeFilter && !activeFilter.isOriginal && (activeFilter.recipe.backgroundBlur ?? 0) > 0
   );
+  const isManualFocusActive = isBokehActive && !aiBackgroundMask;
   const cropDragRef = useRef<{
     handle: DragHandle;
     startX: number;
@@ -178,7 +181,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         editCtx.drawImage(base, 0, 0);
         const recipe = activeFilter?.recipe ?? EMPTY_RECIPE;
         const combined = combineRecipe(recipe, filterIntensity, adjustments);
-        applyColorPipeline(editCtx, w, h, combined, effectiveFocus);
+        applyColorPipeline(editCtx, w, h, combined, effectiveFocus, aiBackgroundMask);
       }
 
       if (!isHqPass) {
@@ -191,7 +194,16 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         setCanvasSize({ width: w, height: h });
       }
     },
-    [sourceImage, crop, isCropView, activeFilter, filterIntensity, adjustments, effectiveFocus]
+    [
+      sourceImage,
+      crop,
+      isCropView,
+      activeFilter,
+      filterIntensity,
+      adjustments,
+      effectiveFocus,
+      aiBackgroundMask,
+    ]
   );
 
   // Flash focus ring briefly when user selects Portrait bokeh filter
@@ -205,7 +217,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isBokehActive && !isCropView && sourceImage) {
+    if (isManualFocusActive && !isCropView && sourceImage) {
       triggerFocusPulse();
     } else {
       setShowFocusRing(false);
@@ -213,7 +225,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     return () => {
       if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
     };
-  }, [isBokehActive, isCropView, sourceImage, triggerFocusPulse]);
+  }, [isManualFocusActive, isCropView, sourceImage, triggerFocusPulse]);
 
   useEffect(() => {
     let cancelled = false;
@@ -548,7 +560,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
         <div
           ref={frameRef}
           onClick={(e) => {
-            if (!isBokehActive || isCropView || showOriginal || !onFocusPointChange) return;
+            if (!isManualFocusActive || isCropView || showOriginal || !onFocusPointChange) return;
             const frame = frameRef.current;
             if (!frame) return;
             const bounds = frame.getBoundingClientRect();
@@ -558,7 +570,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             triggerFocusPulse();
           }}
           className={`relative overflow-hidden rounded-lg shadow-[0_14px_40px_rgba(0,0,0,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.6)] ${
-            isBokehActive && !isCropView && !showOriginal ? 'cursor-crosshair' : ''
+            isManualFocusActive && !isCropView && !showOriginal ? 'cursor-crosshair' : ''
           }`}
           style={fittedStyle}
         >
@@ -579,8 +591,8 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }}
           />
 
-          {/* Xiaomi-style fading tap-to-focus ring for Portrait bokeh */}
-          {showFocusRing && isBokehActive && !isCropView && !showOriginalFull && (
+          {/* Xiaomi-style fading tap-to-focus ring for manual Portrait bokeh */}
+          {showFocusRing && isManualFocusActive && !isCropView && !showOriginalFull && (
             <div
               key={focusPulseKey}
               className="focus-ring-fade pointer-events-none absolute z-20 h-16 w-16 rounded-full border-2 border-[#E8722B] shadow-[0_0_12px_rgba(0,0,0,0.45)]"

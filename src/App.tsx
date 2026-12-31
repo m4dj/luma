@@ -46,21 +46,29 @@ import {
 } from './utils/storage';
 import {
   combineRecipe,
+  drawTransformedImage,
   generateFilterThumbnails,
   getOutputDimensions,
   getRotatedDimensions,
 } from './utils/imageEngine';
 import { detectHorizonAngle } from './utils/autoStraighten';
+import { analyzeAutoStudio } from './utils/autoEnhance';
+import {
+  computeBackgroundBlurMask,
+  hasApprovedPortraitModel,
+  isPortraitModelLoaded,
+} from './utils/portraitSegmentation';
 import { ExifMetadata, extractExifFromFile } from './utils/exif';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { CanvasStage } from './components/CanvasStage';
-import { FilterPanel } from './components/FilterPanel';
+import { FilterPanel, PortraitAiStatus } from './components/FilterPanel';
 import { AdjustPanel } from './components/AdjustPanel';
 import { CropPanel } from './components/CropPanel';
 import { FilterManagerModal } from './components/FilterManagerModal';
 import { ExportModal } from './components/ExportModal';
 import { SettingsModal } from './components/SettingsModal';
 import { PWAInstallModal } from './components/PWAInstallModal';
+import { AIModelModal } from './components/AIModelModal';
 import { APP_VERSION } from './version';
 
 const MAX_HISTORY = 24;
@@ -121,11 +129,19 @@ export default function App() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
+  const [isAiPromptOpen, setIsAiPromptOpen] = useState(false);
+  const [aiMaskEntry, setAiMaskEntry] = useState<{ key: string; mask: HTMLCanvasElement } | null>(
+    null
+  );
+  const [aiPortraitStatus, setAiPortraitStatus] = useState<PortraitAiStatus>('idle');
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const userDeclinedAiRef = useRef(false);
+  const aiRunIdRef = useRef(0);
+  const attemptedAiKeyRef = useRef<string | null>(null);
   const {
     isInstallable,
     isInstalled,
@@ -262,7 +278,8 @@ export default function App() {
         e.target instanceof HTMLTextAreaElement ||
         isManagerOpen ||
         isExportOpen ||
-        isSettingsOpen
+        isSettingsOpen ||
+        isAiPromptOpen
       ) {
         return;
       }
@@ -285,7 +302,7 @@ export default function App() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [activeTab, handleRedo, handleUndo, isExportOpen, isSettingsOpen, isManagerOpen]);
+  }, [activeTab, handleRedo, handleUndo, isExportOpen, isSettingsOpen, isManagerOpen, isAiPromptOpen]);
 
   const loadFile = useCallback(
     (file: File) => {
@@ -306,6 +323,9 @@ export default function App() {
         isSample: false,
       });
       setSourceExif(null);
+      setAiMaskEntry(null);
+      attemptedAiKeyRef.current = null;
+      setAiPortraitStatus('idle');
       extractExifFromFile(file).then((meta) => {
         if (objectUrlRef.current === url) {
           setSourceExif(meta);
@@ -332,6 +352,9 @@ export default function App() {
       isSample: true,
     });
     setSourceExif(null);
+    setAiMaskEntry(null);
+    attemptedAiKeyRef.current = null;
+    setAiPortraitStatus('idle');
     setEditState(cloneEditState(DEFAULT_EDIT_STATE));
     setPast([]);
     setFuture([]);
@@ -343,6 +366,105 @@ export default function App() {
     () => filters.find((f) => f.id === editState.filterId) ?? filters[0],
     [filters, editState.filterId]
   );
+
+  const isPortraitFilterActive = Boolean(
+    activeFilter && !activeFilter.isOriginal && (activeFilter.recipe.backgroundBlur ?? 0) > 0
+  );
+
+  const cropKey = useMemo(() => {
+    const c = editState.crop;
+    return `${c.rotateSteps}:${c.flipX ? 1 : 0}:${c.flipY ? 1 : 0}:${c.straighten.toFixed(1)}:${c.rect.x.toFixed(3)}:${c.rect.y.toFixed(3)}:${c.rect.width.toFixed(3)}:${c.rect.height.toFixed(3)}`;
+  }, [editState.crop]);
+
+  const currentAiKey = `${imageInfo.src}|${cropKey}|${activeTab === 'crop' ? 'u' : 'c'}`;
+
+  const runPortraitSegmentation = useCallback(
+    async (notifyDownload = false) => {
+      if (!sourceImage) return;
+      const runId = ++aiRunIdRef.current;
+      const targetKey = currentAiKey;
+      attemptedAiKeyRef.current = targetKey;
+      const needsDownload = !isPortraitModelLoaded();
+
+      setAiPortraitStatus('loading');
+      if (needsDownload && notifyDownload) {
+        showToast('Prenašam AI model za zaznavo osebe …');
+      }
+
+      try {
+        const base = document.createElement('canvas');
+        drawTransformedImage(base, sourceImage, editState.crop, {
+          applyCrop: activeTab !== 'crop',
+          maxDim: 1024,
+        });
+        const result = await computeBackgroundBlurMask(base);
+        if (aiRunIdRef.current !== runId) return;
+
+        if (result) {
+          setAiMaskEntry({ key: targetKey, mask: result.backgroundMask });
+          setAiPortraitStatus('ready');
+          if (needsDownload) {
+            showToast('AI zaznava osebe je pripravljena.');
+          }
+        } else {
+          setAiMaskEntry(null);
+          setAiPortraitStatus('no-person');
+        }
+      } catch {
+        if (aiRunIdRef.current !== runId) return;
+        setAiMaskEntry(null);
+        setAiPortraitStatus('error');
+        showToast('AI modela ni bilo mogoče prenesti. Uporabljam ročni fokus.');
+      }
+    },
+    [sourceImage, currentAiKey, editState.crop, activeTab, showToast]
+  );
+
+  // Trigger AI portrait segmentation (never silently downloads before user approves)
+  useEffect(() => {
+    if (!isPortraitFilterActive || !sourceImage) {
+      if (!isPortraitFilterActive) {
+        setAiPortraitStatus('idle');
+      }
+      return;
+    }
+
+    if (aiMaskEntry && aiMaskEntry.key === currentAiKey) {
+      setAiPortraitStatus('ready');
+      return;
+    }
+
+    if (attemptedAiKeyRef.current === currentAiKey) {
+      return;
+    }
+
+    if (hasApprovedPortraitModel()) {
+      void runPortraitSegmentation(true);
+    } else if (!userDeclinedAiRef.current) {
+      setAiPortraitStatus('needs-download');
+      setIsAiPromptOpen(true);
+    } else {
+      setAiPortraitStatus('needs-download');
+    }
+  }, [isPortraitFilterActive, sourceImage, currentAiKey, aiMaskEntry, runPortraitSegmentation]);
+
+  const activeAiBackgroundMask =
+    isPortraitFilterActive && aiMaskEntry && aiMaskEntry.key === currentAiKey
+      ? aiMaskEntry.mask
+      : null;
+
+  const handleConfirmAiDownload = () => {
+    userDeclinedAiRef.current = false;
+    attemptedAiKeyRef.current = null;
+    setIsAiPromptOpen(false);
+    void runPortraitSegmentation(true);
+  };
+
+  const handleUseManualFocus = () => {
+    userDeclinedAiRef.current = true;
+    setIsAiPromptOpen(false);
+    setAiPortraitStatus('needs-download');
+  };
 
   const handleSelectFilter = (id: string) => {
     if (id === editState.filterId) return;
@@ -389,6 +511,18 @@ export default function App() {
       ...prev,
       adjustments: { ...DEFAULT_ADJUSTMENTS },
     }));
+  };
+
+  const handleAutoStudio = () => {
+    if (!sourceImage) return;
+    const autoAdjust = analyzeAutoStudio(sourceImage, editState.crop);
+    pushHistory(editState);
+    setEditState((prev) => ({
+      ...prev,
+      adjustments: autoAdjust,
+    }));
+    setShowOriginal(false);
+    showToast('Avto Studio uveljavljen.');
   };
 
   // Crop & Straighten
@@ -730,6 +864,7 @@ export default function App() {
             adjustments={editState.adjustments}
             crop={editState.crop}
             focusPoint={editState.focusPoint}
+            aiBackgroundMask={activeAiBackgroundMask}
             activeTab={activeTab}
             hasColorEdits={hasColorEdits}
             showOriginal={showOriginal}
@@ -792,9 +927,11 @@ export default function App() {
                     : defaultFilterIntensity
                 }
                 thumbnails={thumbnails}
+                portraitAiStatus={aiPortraitStatus}
                 onSelectFilter={handleSelectFilter}
                 onIntensityChange={handleIntensityChange}
                 onOpenManager={() => setIsManagerOpen(true)}
+                onRequestAiDownload={() => setIsAiPromptOpen(true)}
               />
             )}
 
@@ -803,6 +940,7 @@ export default function App() {
                 adjustments={editState.adjustments}
                 onChange={handleAdjustChange}
                 onResetAll={handleResetAdjustments}
+                onAutoStudio={handleAutoStudio}
               />
             )}
 
@@ -919,6 +1057,7 @@ export default function App() {
         adjustments={editState.adjustments}
         crop={editState.crop}
         focusPoint={editState.focusPoint}
+        aiBackgroundMask={activeTab !== 'crop' ? activeAiBackgroundMask : null}
         onClose={() => setIsExportOpen(false)}
       />
 
@@ -947,6 +1086,12 @@ export default function App() {
         isInIframe={isInIframe}
         isInStandaloneHost={isInStandaloneHost}
         onClose={() => setIsInstallGuideOpen(false)}
+      />
+
+      <AIModelModal
+        isOpen={isAiPromptOpen}
+        onConfirmDownload={handleConfirmAiDownload}
+        onUseManualFocus={handleUseManualFocus}
       />
     </div>
   );

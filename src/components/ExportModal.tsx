@@ -16,6 +16,7 @@ interface ExportModalProps {
   adjustments: Adjustments;
   crop: CropState;
   focusPoint?: FocusPoint;
+  aiBackgroundMask?: HTMLCanvasElement | null;
   onClose: () => void;
 }
 
@@ -42,6 +43,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   adjustments,
   crop,
   focusPoint,
+  aiBackgroundMask,
   onClose,
 }) => {
   const [format, setFormat] = useState<ExportFormat>('image/jpeg');
@@ -72,11 +74,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   useEffect(() => {
     exportCanvasRef.current = null;
     readyBlobRef.current = null;
-  }, [sourceImage, activeFilter, filterIntensity, adjustments, crop, focusPoint]);
+  }, [sourceImage, activeFilter, filterIntensity, adjustments, crop, focusPoint, aiBackgroundMask]);
 
   const blobKey = `${format}:${format === 'image/png' ? 'lossless' : quality}:${
     format === 'image/jpeg' && preserveExif && sourceExif ? 'exif' : 'noexif'
-  }`;
+  }:${aiBackgroundMask ? 'ai' : 'manual'}`;
 
   const getOrRenderCanvas = (): HTMLCanvasElement | null => {
     if (!sourceImage) return null;
@@ -87,7 +89,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         activeFilter,
         filterIntensity,
         adjustments,
-        focusPoint
+        focusPoint,
+        aiBackgroundMask
       );
     }
     return exportCanvasRef.current;
@@ -144,7 +147,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       window.clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, sourceImage, blobKey, activeFilter, filterIntensity, adjustments, crop, focusPoint]);
+  }, [
+    isOpen,
+    sourceImage,
+    blobKey,
+    activeFilter,
+    filterIntensity,
+    adjustments,
+    crop,
+    focusPoint,
+    aiBackgroundMask,
+  ]);
 
   if (!isOpen || !sourceImage) return null;
 

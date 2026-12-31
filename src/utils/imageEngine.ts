@@ -58,11 +58,11 @@ export function combineRecipe(
     vibrance: recipe.vibrance * t,
     warmth: recipe.warmth * t + adjustments.warmth,
     fade: recipe.fade * t,
-    clarity: recipe.clarity * t,
+    clarity: Math.min(100, recipe.clarity * t + adjustments.clarity),
     vignette: Math.min(100, recipe.vignette * t + adjustments.vignette),
     monochrome: recipe.monochrome * t,
-    shadows: (recipe.shadows ?? 0) * t,
-    highlights: (recipe.highlights ?? 0) * t,
+    shadows: (recipe.shadows ?? 0) * t + adjustments.shadows,
+    highlights: (recipe.highlights ?? 0) * t + adjustments.highlights,
     backgroundBlur: (recipe.backgroundBlur ?? 0) * t,
     shadowTint: [
       recipe.shadowTint[0] * t,
@@ -154,7 +154,8 @@ function applyPortraitBokeh(
   width: number,
   height: number,
   amount: number,
-  focusPoint: FocusPoint = DEFAULT_FOCUS_POINT
+  focusPoint: FocusPoint = DEFAULT_FOCUS_POINT,
+  aiBackgroundMask?: HTMLCanvasElement | null
 ): void {
   if (amount <= 0.5 || width < 16 || height < 16) return;
 
@@ -218,29 +219,34 @@ function applyPortraitBokeh(
     bctx.drawImage(tiny, 0, 0, tinyW, tinyH, 0, 0, bw, bh);
   }
 
-  // 3. Apply elliptical subject focus mask (transparent center = sharp subject, opaque edges = creamy bokeh)
-  const fx = Math.max(0.05, Math.min(0.95, focusPoint.x)) * bw;
-  const fy = Math.max(0.05, Math.min(0.95, focusPoint.y)) * bh;
-  const isPortrait = bh >= bw;
-  // Slightly tighter sharp zone at stronger aperture (lower f-stop)
-  const tighten = 1 - (amount / 100) * 0.16;
-  const rx = (isPortrait ? 0.28 : 0.24) * bw * tighten;
-  const ry = (isPortrait ? 0.37 : 0.35) * bh * tighten;
-
+  // 3. Apply background blur mask (AI person silhouette when available, else elliptical tap-to-focus mask)
   bctx.save();
   bctx.globalCompositeOperation = 'destination-in';
-  bctx.translate(fx, fy);
-  bctx.scale(1, ry / Math.max(1, rx));
-  const grad = bctx.createRadialGradient(0, 0, rx * 0.38, 0, 0, rx * 1.48);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  grad.addColorStop(0.28, 'rgba(0, 0, 0, 0.08)');
-  grad.addColorStop(0.56, 'rgba(0, 0, 0, 0.42)');
-  grad.addColorStop(0.82, 'rgba(0, 0, 0, 0.85)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 1)');
-  bctx.fillStyle = grad;
-  // Cover entire canvas in transformed coordinates
-  const cover = Math.max(bw, bh) * 3;
-  bctx.fillRect(-cover, -cover, cover * 2, cover * 2);
+  if (aiBackgroundMask) {
+    bctx.imageSmoothingEnabled = true;
+    bctx.imageSmoothingQuality = 'high';
+    bctx.drawImage(aiBackgroundMask, 0, 0, aiBackgroundMask.width, aiBackgroundMask.height, 0, 0, bw, bh);
+  } else {
+    const fx = Math.max(0.05, Math.min(0.95, focusPoint.x)) * bw;
+    const fy = Math.max(0.05, Math.min(0.95, focusPoint.y)) * bh;
+    const isPortrait = bh >= bw;
+    // Slightly tighter sharp zone at stronger aperture (lower f-stop)
+    const tighten = 1 - (amount / 100) * 0.16;
+    const rx = (isPortrait ? 0.28 : 0.24) * bw * tighten;
+    const ry = (isPortrait ? 0.37 : 0.35) * bh * tighten;
+
+    bctx.translate(fx, fy);
+    bctx.scale(1, ry / Math.max(1, rx));
+    const grad = bctx.createRadialGradient(0, 0, rx * 0.38, 0, 0, rx * 1.48);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(0.28, 'rgba(0, 0, 0, 0.08)');
+    grad.addColorStop(0.56, 'rgba(0, 0, 0, 0.42)');
+    grad.addColorStop(0.82, 'rgba(0, 0, 0, 0.85)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+    bctx.fillStyle = grad;
+    const cover = Math.max(bw, bh) * 3;
+    bctx.fillRect(-cover, -cover, cover * 2, cover * 2);
+  }
   bctx.restore();
 
   // 4. Composite blurred background cleanly over sharp subject
@@ -259,7 +265,8 @@ export function applyColorPipeline(
   width: number,
   height: number,
   combined: FilterRecipe,
-  focusPoint?: FocusPoint
+  focusPoint?: FocusPoint,
+  aiBackgroundMask?: HTMLCanvasElement | null
 ): void {
   const hasBlur = (combined.backgroundBlur ?? 0) > 0.5;
   const hasChange =
@@ -422,7 +429,7 @@ export function applyColorPipeline(
 
   // 10. Optical Portrait Bokeh (composited after color grading so tones blend seamlessly)
   if (hasBlur) {
-    applyPortraitBokeh(ctx, width, height, combined.backgroundBlur ?? 0, focusPoint);
+    applyPortraitBokeh(ctx, width, height, combined.backgroundBlur ?? 0, focusPoint, aiBackgroundMask);
   }
 }
 
@@ -549,7 +556,8 @@ export function renderExportCanvas(
   filter: FilterPreset | undefined,
   filterIntensity: number,
   adjustments: Adjustments,
-  focusPoint?: FocusPoint
+  focusPoint?: FocusPoint,
+  aiBackgroundMask?: HTMLCanvasElement | null
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   drawTransformedImage(canvas, source, crop, { applyCrop: true, maxDim: 8192 });
@@ -557,7 +565,7 @@ export function renderExportCanvas(
   if (ctx) {
     const recipe = filter?.recipe ?? EMPTY_RECIPE;
     const combined = combineRecipe(recipe, filterIntensity, adjustments);
-    applyColorPipeline(ctx, canvas.width, canvas.height, combined, focusPoint);
+    applyColorPipeline(ctx, canvas.width, canvas.height, combined, focusPoint, aiBackgroundMask);
   }
   return canvas;
 }

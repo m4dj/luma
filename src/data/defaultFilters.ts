@@ -25,6 +25,9 @@ export const DEFAULT_FOCUS_POINT = { x: 0.5, y: 0.42 };
 export const DEFAULT_ADJUSTMENTS: Adjustments = {
   brightness: 0,
   contrast: 0,
+  shadows: 0,
+  highlights: 0,
+  clarity: 0,
   saturation: 0,
   warmth: 0,
   vignette: 0,
