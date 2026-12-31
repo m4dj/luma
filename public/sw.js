@@ -1,4 +1,5 @@
-const CACHE_NAME = 'luma-pwa-v18';
+const CACHE_PREFIX = 'luma-pwa-';
+const CACHE_NAME = `${CACHE_PREFIX}v19`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -9,6 +10,14 @@ const APP_SHELL = [
   './apple-touch-icon.png',
   './favicon-64x64.png',
 ];
+
+function getScopePath() {
+  try {
+    return new URL(self.registration.scope).pathname;
+  } catch {
+    return '/';
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -26,7 +35,9 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
         )
       )
       .then(() => self.clients.claim())
@@ -40,31 +51,44 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const scopePath = getScopePath();
+  if (!url.pathname.startsWith(scopePath)) return;
+
   // Network-first for HTML navigations so updates always arrive immediately
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          if (response && response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
           return response;
         })
-        .catch(() => caches.match(request).then((res) => res || caches.match('./index.html')))
+        .catch(() =>
+          caches
+            .open(CACHE_NAME)
+            .then((cache) =>
+              cache.match(request).then((res) => res || cache.match('./index.html'))
+            )
+        )
     );
     return;
   }
 
-  // Cache-first for static assets (JS, CSS, icons, sample images)
+  // Cache-first for static assets strictly within Luma's own cache (without overriding request headers)
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-        }
-        return response;
-      });
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            cache.put(request, clone);
+          }
+          return response;
+        });
+      })
+    )
   );
 });
