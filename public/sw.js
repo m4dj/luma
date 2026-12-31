@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'luma-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v21`;
 const APP_SHELL = [
   './',
   './index.html',

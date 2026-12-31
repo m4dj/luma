@@ -135,12 +135,14 @@ export default function App() {
   );
   const [aiPortraitStatus, setAiPortraitStatus] = useState<PortraitAiStatus>('idle');
   const [isAutoStudioOn, setIsAutoStudioOn] = useState(false);
+  const [previewFilterId, setPreviewFilterId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const objectUrlRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const userDeclinedAiRef = useRef(false);
+  const suppressAiPromptRef = useRef(false);
   const aiRunIdRef = useRef(0);
   const attemptedAiKeyRef = useRef<string | null>(null);
   const {
@@ -328,6 +330,7 @@ export default function App() {
       attemptedAiKeyRef.current = null;
       setAiPortraitStatus('idle');
       setIsAutoStudioOn(false);
+      setPreviewFilterId(null);
       extractExifFromFile(file).then((meta) => {
         if (objectUrlRef.current === url) {
           setSourceExif(meta);
@@ -358,6 +361,7 @@ export default function App() {
     attemptedAiKeyRef.current = null;
     setAiPortraitStatus('idle');
     setIsAutoStudioOn(false);
+    setPreviewFilterId(null);
     setEditState(cloneEditState(DEFAULT_EDIT_STATE));
     setPast([]);
     setFuture([]);
@@ -443,7 +447,7 @@ export default function App() {
 
     if (hasApprovedPortraitModel()) {
       void runPortraitSegmentation(true);
-    } else if (!userDeclinedAiRef.current) {
+    } else if (!userDeclinedAiRef.current && !suppressAiPromptRef.current) {
       setAiPortraitStatus('needs-download');
       setIsAiPromptOpen(true);
     } else {
@@ -451,13 +455,67 @@ export default function App() {
     }
   }, [isPortraitFilterActive, sourceImage, currentAiKey, aiMaskEntry, runPortraitSegmentation]);
 
+  // Clear temporary hover preview when switching away from the Filters tab
+  useEffect(() => {
+    if (activeTab !== 'filters' && previewFilterId !== null) {
+      setPreviewFilterId(null);
+    }
+  }, [activeTab, previewFilterId]);
+
+  const computeNextFilterIntensity = useCallback(
+    (nextId: string, currentId: string, currentIntensity: number) => {
+      if (nextId === 'original') return defaultFilterIntensity;
+      const nextPreset = filters.find((f) => f.id === nextId);
+      const prevPreset = filters.find((f) => f.id === currentId);
+      const nextCustomStart =
+        nextPreset && !nextPreset.isOriginal && typeof nextPreset.defaultIntensity === 'number'
+          ? nextPreset.defaultIntensity
+          : undefined;
+      const prevHadCustomStart =
+        prevPreset && !prevPreset.isOriginal && typeof prevPreset.defaultIntensity === 'number';
+      if (nextCustomStart !== undefined) return nextCustomStart;
+      if (currentId === 'original' || prevHadCustomStart) return defaultFilterIntensity;
+      return currentIntensity;
+    },
+    [filters, defaultFilterIntensity]
+  );
+
+  const effectivePreviewId =
+    activeTab === 'filters' && previewFilterId && previewFilterId !== editState.filterId
+      ? previewFilterId
+      : null;
+
+  const effectiveCanvasFilter = useMemo(
+    () =>
+      effectivePreviewId
+        ? (filters.find((f) => f.id === effectivePreviewId) ?? activeFilter)
+        : activeFilter,
+    [effectivePreviewId, filters, activeFilter]
+  );
+
+  const effectiveCanvasIntensity = effectivePreviewId
+    ? computeNextFilterIntensity(effectivePreviewId, editState.filterId, editState.filterIntensity)
+    : editState.filterIntensity;
+
+  const isEffectivePortraitActive = Boolean(
+    effectiveCanvasFilter &&
+      !effectiveCanvasFilter.isOriginal &&
+      (effectiveCanvasFilter.recipe.backgroundBlur ?? 0) > 0
+  );
+
   const activeAiBackgroundMask =
     isPortraitFilterActive && aiMaskEntry && aiMaskEntry.key === currentAiKey
       ? aiMaskEntry.mask
       : null;
 
+  const canvasAiBackgroundMask =
+    isEffectivePortraitActive && aiMaskEntry && aiMaskEntry.key === currentAiKey
+      ? aiMaskEntry.mask
+      : null;
+
   const handleConfirmAiDownload = () => {
     userDeclinedAiRef.current = false;
+    suppressAiPromptRef.current = false;
     attemptedAiKeyRef.current = null;
     setIsAiPromptOpen(false);
     void runPortraitSegmentation(true);
@@ -469,32 +527,41 @@ export default function App() {
     setAiPortraitStatus('needs-download');
   };
 
-  const handleSelectFilter = (id: string) => {
-    if (id === editState.filterId) return;
-    pushHistory(editState);
-    const nextPreset = filters.find((f) => f.id === id);
-    const prevPreset = filters.find((f) => f.id === editState.filterId);
-    const nextCustomStart =
-      nextPreset && !nextPreset.isOriginal && typeof nextPreset.defaultIntensity === 'number'
-        ? nextPreset.defaultIntensity
-        : undefined;
-    const prevHadCustomStart =
-      prevPreset && !prevPreset.isOriginal && typeof prevPreset.defaultIntensity === 'number';
+  const applySelectedFilter = (
+    id: string,
+    options?: { silentHistory?: boolean; skipAiPrompt?: boolean }
+  ) => {
+    if (id === editState.filterId) {
+      // Explicit click on already-active Portret allows reopening AI prompt if not declined
+      if (!options?.skipAiPrompt && id === 'portrait' && !hasApprovedPortraitModel() && !userDeclinedAiRef.current) {
+        suppressAiPromptRef.current = false;
+        setIsAiPromptOpen(true);
+      }
+      return;
+    }
+    if (!options?.silentHistory) {
+      pushHistory(editState);
+    }
+    suppressAiPromptRef.current = Boolean(options?.skipAiPrompt);
+    setPreviewFilterId(null);
+
+    const nextIntensity = computeNextFilterIntensity(
+      id,
+      editState.filterId,
+      editState.filterIntensity
+    );
 
     setEditState((prev) => ({
       ...prev,
       filterId: id,
-      filterIntensity:
-        id === 'original'
-          ? defaultFilterIntensity
-          : nextCustomStart !== undefined
-            ? nextCustomStart
-            : prev.filterId === 'original' || prevHadCustomStart
-              ? defaultFilterIntensity
-              : prev.filterIntensity,
+      filterIntensity: nextIntensity,
     }));
     setShowOriginal(false);
   };
+
+  const handleSelectFilter = (id: string) => applySelectedFilter(id);
+  const handleScrollSelectFilter = (id: string) =>
+    applySelectedFilter(id, { silentHistory: true, skipAiPrompt: true });
 
   const handleIntensityChange = (value: number) => {
     setEditState((prev) => ({ ...prev, filterIntensity: value }));
@@ -878,12 +945,12 @@ export default function App() {
         <section className="relative flex flex-1 min-h-0 flex-col overflow-hidden bg-[#EAEAEF] dark:bg-[#09090B]">
           <CanvasStage
             sourceImage={sourceImage}
-            activeFilter={activeFilter}
-            filterIntensity={editState.filterIntensity}
+            activeFilter={effectiveCanvasFilter}
+            filterIntensity={effectiveCanvasIntensity}
             adjustments={editState.adjustments}
             crop={editState.crop}
             focusPoint={editState.focusPoint}
-            aiBackgroundMask={activeAiBackgroundMask}
+            aiBackgroundMask={canvasAiBackgroundMask}
             activeTab={activeTab}
             hasColorEdits={hasColorEdits}
             showOriginal={showOriginal}
@@ -939,7 +1006,9 @@ export default function App() {
               <FilterPanel
                 filters={filters}
                 activeFilterId={editState.filterId}
+                previewFilterId={effectivePreviewId}
                 filterIntensity={editState.filterIntensity}
+                previewIntensity={effectivePreviewId ? effectiveCanvasIntensity : null}
                 defaultIntensity={
                   activeFilter && !activeFilter.isOriginal
                     ? (activeFilter.defaultIntensity ?? defaultFilterIntensity)
@@ -948,6 +1017,8 @@ export default function App() {
                 thumbnails={thumbnails}
                 portraitAiStatus={aiPortraitStatus}
                 onSelectFilter={handleSelectFilter}
+                onPreviewFilterChange={setPreviewFilterId}
+                onScrollSelectFilter={handleScrollSelectFilter}
                 onIntensityChange={handleIntensityChange}
                 onOpenManager={() => setIsManagerOpen(true)}
                 onRequestAiDownload={() => setIsAiPromptOpen(true)}
